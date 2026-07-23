@@ -1,0 +1,49 @@
+@page "/"
+@rendermode InteractiveServer
+@inject SymmetryApiClient Api
+
+<PageTitle>Amag Symmetry Dashboard</PageTitle>
+
+<h1>Amag Symmetry Dashboard</h1>
+<p>Read-only proof-of-concept UI over the Amag.Symmetry.Api REST surface.</p>
+
+@if (_checking)
+{
+    <p>Checking connection to Symmetry...</p>
+}
+else if (_authenticated is true)
+{
+    <p class="status-ok">✅ Connected — credentials are valid.</p>
+}
+else if (_authenticated is false)
+{
+    <p class="status-error">❌ Could not authenticate against Symmetry.</p>
+}
+else if (_error is not null)
+{
+    <p class="status-error">⚠️ @_error</p>
+}
+
+<p><a href="/devices">View devices →</a> · <a href="/alarms">View outstanding alarms →</a> · <a href="/system-info">View system info →</a></p>
+
+@code {
+    private bool _checking = true;
+    private bool? _authenticated;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _authenticated = await Api.CheckAuthAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not reach the Symmetry API: {ex.Message}";
+        }
+        finally
+        {
+            _checking = false;
+        }
+    }
+}

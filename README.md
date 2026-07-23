@@ -17,6 +17,10 @@ src/
                            with SOAP faults mapped to ProblemDetails HTTP responses.
   Amag.Symmetry.Spike/    Throwaway console app that proved SOAP connectivity on .NET 8
                            before the real library was built. Kept as a standalone smoke test.
+  Amag.Symmetry.Web/      Blazor Server read-only dashboard (proof of concept) - calls the
+                           REST API over plain HttpClient, no dependency on Amag.Symmetry.Client
+                           or System.ServiceModel. Devices, device/door status, outstanding
+                           alarms, system info. No Phase 3 mutating actions exposed here yet.
 tests/
   Amag.Symmetry.Client.Tests/   Unit tests for the facade + operation runner (mocked channel,
                                  no network calls).
@@ -64,6 +68,7 @@ dotnet user-secrets set "Amag:Symmetry:Password" "..."
 dotnet build
 dotnet test
 dotnet run --project src/Amag.Symmetry.Api   # http://localhost:5096, Swagger at /swagger in dev
+dotnet run --project src/Amag.Symmetry.Web   # http://localhost:5199 - needs the API running; base URL configured via SymmetryApi:BaseUrl in appsettings.json
 ```
 
 ## Safety rails

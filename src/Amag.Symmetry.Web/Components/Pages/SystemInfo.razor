@@ -1,0 +1,64 @@
+@page "/system-info"
+@rendermode InteractiveServer
+@inject SymmetryApiClient Api
+
+<PageTitle>System Info — Amag Symmetry</PageTitle>
+
+<h1>System Info</h1>
+
+@if (_loading)
+{
+    <p>Loading...</p>
+}
+else if (_error is not null)
+{
+    <p class="status-error">@_error</p>
+}
+else if (_info is not null)
+{
+    <h2>System parameters</h2>
+    <ul>
+        <li>Start date: @_info.Parameters.SystemStartDate</li>
+        <li>End date: @_info.Parameters.SystemEndDate</li>
+        <li>Current date/time: @_info.Parameters.CurrentDateAndTime</li>
+    </ul>
+
+    <h2>Component versions</h2>
+    <table>
+        <thead>
+            <tr><th>Component</th><th>Version</th><th>OS</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var v in _info.Versions)
+            {
+                <tr>
+                    <td>@v.What</td>
+                    <td>@($"{v.MajorVersion}.{v.MinorVersion}.{v.ReleaseVersion}")</td>
+                    <td>@v.OS</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private SystemInfoDto? _info;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _info = await Api.GetSystemInfoAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not load system info: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

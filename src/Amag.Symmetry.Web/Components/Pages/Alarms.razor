@@ -1,0 +1,61 @@
+@page "/alarms"
+@rendermode InteractiveServer
+@inject SymmetryApiClient Api
+
+<PageTitle>Outstanding Alarms — Amag Symmetry</PageTitle>
+
+<h1>Outstanding Alarms</h1>
+<p><em>Read-only view. Clearing alarms is a Phase 3 action gated behind explicit confirmation and isn't exposed here yet.</em></p>
+
+@if (_loading)
+{
+    <p>Loading alarms...</p>
+}
+else if (_error is not null)
+{
+    <p class="status-error">@_error</p>
+}
+else
+{
+    <p>@_alarms.Length outstanding alarm(s). Showing the first 100.</p>
+    <table>
+        <thead>
+            <tr><th>ID</th><th>What</th><th>Where</th><th>Company</th><th>Priority</th><th>When</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var alarm in _alarms.Take(100))
+            {
+                <tr>
+                    <td>@alarm.AlarmID</td>
+                    <td>@alarm.What</td>
+                    <td>@alarm.Where</td>
+                    <td>@alarm.Company</td>
+                    <td>@alarm.Priority</td>
+                    <td>@alarm.When</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private AlarmDto[] _alarms = [];
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _alarms = await Api.GetOutstandingAlarmsAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not load alarms: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

@@ -1,0 +1,133 @@
+@page "/devices"
+@rendermode InteractiveServer
+@inject SymmetryApiClient Api
+
+<PageTitle>Devices — Amag Symmetry</PageTitle>
+
+<h1>Devices</h1>
+
+<div>
+    <label>
+        Device type:
+        <select @bind="_deviceType" @bind:after="LoadDevicesAsync">
+            <option value="READER_DEVICE">Reader</option>
+            <option value="DOOR_DEVICE">Door</option>
+            <option value="CAMERA_DEVICE">Camera</option>
+            <option value="MONITOR_DEVICE">Monitor point</option>
+        </select>
+    </label>
+</div>
+
+@if (_loading)
+{
+    <p>Loading devices...</p>
+}
+else if (_error is not null)
+{
+    <p class="status-error">@_error</p>
+}
+else
+{
+    <p>@_devices.Length device(s) of type @_deviceType.</p>
+    <table>
+        <thead>
+            <tr><th>ID</th><th>Description</th><th>Company</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var device in _devices)
+            {
+                <tr>
+                    <td>@device.DeviceID</td>
+                    <td>@device.DeviceDescription</td>
+                    <td>@device.CompanyID</td>
+                    <td><a href="#" @onclick="() => ShowStatusAsync(device.DeviceID)" @onclick:preventDefault>Status</a></td>
+                </tr>
+                @if (_selectedDeviceId == device.DeviceID)
+                {
+                    <tr>
+                        <td colspan="4">
+                            @if (_statusLoading)
+                            {
+                                <em>Loading status...</em>
+                            }
+                            else if (_statusError is not null)
+                            {
+                                <span class="status-error">@_statusError</span>
+                            }
+                            else
+                            {
+                                @foreach (var status in _selectedStatus)
+                                {
+                                    <ul>
+                                        @foreach (var s in status.Status)
+                                        {
+                                            <li>@s.StatusDescription (@s.StatusCode)</li>
+                                        }
+                                    </ul>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private string _deviceType = "READER_DEVICE";
+    private DeviceDto[] _devices = [];
+    private bool _loading = true;
+    private string? _error;
+
+    private int? _selectedDeviceId;
+    private DeviceStatusDto[] _selectedStatus = [];
+    private bool _statusLoading;
+    private string? _statusError;
+
+    protected override Task OnInitializedAsync() => LoadDevicesAsync();
+
+    private async Task LoadDevicesAsync()
+    {
+        _loading = true;
+        _error = null;
+        _selectedDeviceId = null;
+        try
+        {
+            _devices = await Api.GetDevicesAsync(_deviceType);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not load devices: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ShowStatusAsync(int deviceId)
+    {
+        if (_selectedDeviceId == deviceId)
+        {
+            _selectedDeviceId = null;
+            return;
+        }
+
+        _selectedDeviceId = deviceId;
+        _statusLoading = true;
+        _statusError = null;
+        try
+        {
+            _selectedStatus = await Api.GetDeviceStatusAsync(deviceId, _deviceType);
+        }
+        catch (Exception ex)
+        {
+            _statusError = $"Could not load status: {ex.Message}";
+        }
+        finally
+        {
+            _statusLoading = false;
+        }
+    }
+}

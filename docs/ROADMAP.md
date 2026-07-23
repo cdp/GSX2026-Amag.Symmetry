@@ -30,9 +30,13 @@ New interfaces: `ISymmetryDeviceCommandClient` (device/door commands — highest
 
 **No mutating SOAP method has actually been exercised against the live server yet** — that requires the user's explicit per-method sign-off, lowest-risk first (alarm clear, cardholder import) before highest-risk (device/door commands). See `docs/live-verification-checklist.md`.
 
-## Phase 4 — Web UI proof of concept (design complete, not built)
+## Phase 4 — Web UI proof of concept ✅ (2026-07-22)
 
-Blazor Server app (`Amag.Symmetry.Web`), read-only dashboard only, calling the REST API over HTTP. Chosen for easy expansion and deployment to a real web server later (same Kestrel-based hosting story as the API). Build after Phase 3 ships.
+Blazor Server app (`Amag.Symmetry.Web`), read-only dashboard: home/auth-check, devices (with click-through to device status), outstanding alarms, system info. Calls the REST API over plain `HttpClient` (`SymmetryApiClient`) with its own local DTOs — no dependency on `Amag.Symmetry.Client` or `System.ServiceModel`, keeping the API as the single gate over what's reachable. Chosen specifically for easy expansion/deployment to a real web server later (same Kestrel-based hosting story as the API).
+
+Verified live: all four pages render real data from the production server (668 reader devices, 7,160 outstanding alarms, real system/version info). One bug found and fixed during verification: `AlarmDto.AlarmStatus` was typed `int` but the API serializes it as a string (global `JsonStringEnumConverter`) — changed to `string`.
+
+No Phase 3 mutating actions are exposed in the UI — deliberately deferred, per the plan, to its own future step with dedicated confirmation-dialog design.
 
 ## Phase 5 — LLM natural-language interface (design deferred)
 
