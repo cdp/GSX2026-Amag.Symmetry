@@ -54,4 +54,36 @@ public record ActivitySearchRequest(
     bool UsePagination,
     int PageSize);
 
-public record CardHolderSearchRequest(string SearchMethod, string[] Arguments, bool IncludeCardData, bool UsePagination, int PageSize);
+public record CardHolderSearchRequest(string SearchMethod, string[] Arguments, bool IncludeCardData, bool UsePagination, int PageSize, bool IncludeCardAccessRights = false);
+
+public record CardAccessReaderDto(int ReaderID, string ReaderDescription, int CompanyID, bool Enabled, bool Valid);
+
+public record CardAccessReaderGroupDto(int ReaderGroupID, string ReaderGroupDescription, int CompanyID, bool Enabled, bool Valid);
+
+public record CardAccessGroupDto(
+    int AccessGroupID,
+    string AccessGroupDescription,
+    int CompanyID,
+    bool Enabled,
+    bool Valid,
+    CardAccessReaderDto[]? Readers,
+    CardAccessReaderGroupDto[]? ReaderGroups);
+
+public record CardHolderAccessDto(
+    int CardHolderID,
+    string FirstName,
+    string LastName,
+    int CompanyID,
+    CardAccessGroupDto[]? AccessGroups,
+    CardAccessReaderGroupDto[]? ReaderGroups,
+    CardAccessReaderDto[]? Readers);
+
+public record CompanyAccessGrantDto(string GrantType, int GrantId, string GrantDescription, bool Enabled, bool Valid);
+
+public record CardholderCompanyAccessDto(
+    int CardHolderID,
+    string FirstName,
+    string LastName,
+    int HomeCompanyID,
+    bool HasAccessToCompany,
+    CompanyAccessGrantDto[] MatchingGrants);

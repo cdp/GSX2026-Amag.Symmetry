@@ -71,6 +71,49 @@ public sealed class SymmetryMcpClient
         return await PostAsync<CardHolderDto[]>("/api/cardholders/search", body) ?? [];
     }
 
+    public async Task<CardholderCompanyAccessDto[]> CheckCardholderAccessToCompanyAsync(string searchMethod, string searchText, int companyId, int pageSize = 50)
+    {
+        var body = new CardHolderSearchRequest(searchMethod, [searchText], IncludeCardData: false, UsePagination: true, PageSize: pageSize, IncludeCardAccessRights: true);
+        var cardHolders = await PostAsync<CardHolderAccessDto[]>("/api/cardholders/search", body) ?? [];
+
+        return cardHolders.Select(c =>
+        {
+            var grants = new List<CompanyAccessGrantDto>();
+
+            grants.AddRange((c.Readers ?? [])
+                .Where(r => r.CompanyID == companyId)
+                .Select(r => new CompanyAccessGrantDto("Reader", r.ReaderID, r.ReaderDescription, r.Enabled, r.Valid)));
+
+            grants.AddRange((c.ReaderGroups ?? [])
+                .Where(g => g.CompanyID == companyId)
+                .Select(g => new CompanyAccessGrantDto("ReaderGroup", g.ReaderGroupID, g.ReaderGroupDescription, g.Enabled, g.Valid)));
+
+            foreach (var accessGroup in c.AccessGroups ?? [])
+            {
+                if (accessGroup.CompanyID == companyId)
+                {
+                    grants.Add(new CompanyAccessGrantDto("AccessGroup", accessGroup.AccessGroupID, accessGroup.AccessGroupDescription, accessGroup.Enabled, accessGroup.Valid));
+                }
+
+                grants.AddRange((accessGroup.Readers ?? [])
+                    .Where(r => r.CompanyID == companyId)
+                    .Select(r => new CompanyAccessGrantDto($"Reader (via AccessGroup '{accessGroup.AccessGroupDescription}')", r.ReaderID, r.ReaderDescription, r.Enabled, r.Valid)));
+
+                grants.AddRange((accessGroup.ReaderGroups ?? [])
+                    .Where(g => g.CompanyID == companyId)
+                    .Select(g => new CompanyAccessGrantDto($"ReaderGroup (via AccessGroup '{accessGroup.AccessGroupDescription}')", g.ReaderGroupID, g.ReaderGroupDescription, g.Enabled, g.Valid)));
+            }
+
+            return new CardholderCompanyAccessDto(
+                c.CardHolderID,
+                c.FirstName,
+                c.LastName,
+                c.CompanyID,
+                grants.Any(g => g.Enabled && g.Valid),
+                grants.ToArray());
+        }).ToArray();
+    }
+
     public async Task<LastReaderDto?> GetLastReaderUsedForCardHolderAsync(int cardHolderId)
     {
         return await GetAsync<LastReaderDto>($"/api/cardholders/{cardHolderId}/last-reader");
