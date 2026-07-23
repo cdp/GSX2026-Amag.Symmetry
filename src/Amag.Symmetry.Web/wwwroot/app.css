@@ -49,6 +49,22 @@ body {
     text-decoration: underline;
 }
 
+.api-banner {
+    background: #b32121;
+    color: white;
+    padding: 0.6rem 1.5rem;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.banner-button {
+    color: white !important;
+    text-decoration: underline !important;
+    font-weight: 600;
+}
+
 main {
     padding: 1.5rem;
 }

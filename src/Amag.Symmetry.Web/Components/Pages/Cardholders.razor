@@ -113,7 +113,15 @@ else if (_searched)
 
     protected override async Task OnInitializedAsync()
     {
-        _companyNames = await Api.GetCompanyNamesAsync();
+        try
+        {
+            _companyNames = await Api.GetCompanyNamesAsync();
+        }
+        catch
+        {
+            _companyNames = [];
+        }
+
         CompanyFilter.Changed += OnCompanyFilterChanged;
     }
 

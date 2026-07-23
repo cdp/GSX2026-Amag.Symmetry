@@ -3,6 +3,7 @@
 @inject SymmetryApiClient Api
 @inject CompanyFilterState CompanyFilter
 @inject AuthSessionState Session
+@inject NavigationManager Nav
 
 <div class="page">
     <nav class="top-nav">
@@ -38,6 +39,16 @@
             }
         </span>
     </nav>
+
+    @if (_apiUnavailable)
+    {
+        <div class="api-banner">
+            ⚠️ Could not reach the Amag Symmetry API. Company list, login status, and any page
+            data will be unavailable until it's back.
+            <button type="button" class="link-button banner-button" @onclick="RetryAsync">Retry</button>
+        </div>
+    }
+
     <main>
         @Body
     </main>
@@ -53,31 +64,64 @@
     private Dictionary<int, string> _companies = [];
     private string _selectedCompanyId = "";
     private string? _currentUsername;
+    private bool _apiUnavailable;
 
     protected override async Task OnInitializedAsync()
     {
-        _companies = await Api.GetCompanyNamesAsync();
         _selectedCompanyId = CompanyFilter.SelectedCompanyId?.ToString() ?? "";
         Session.Changed += OnSessionChanged;
-        await RefreshUsernameAsync();
+        Nav.LocationChanged += OnLocationChanged;
+        await LoadFromApiAsync();
     }
 
-    private async Task RefreshUsernameAsync()
+    // MainLayout is NOT recreated when navigating between pages that share it (same
+    // Blazor circuit) - without this, a connectivity check made when the circuit first
+    // started would go stale and never notice the API going down later, only re-checking
+    // on login/logout/explicit Retry.
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        _ = InvokeAsync(async () =>
+        {
+            await LoadFromApiAsync();
+            StateHasChanged();
+        });
+
+    private async Task LoadFromApiAsync()
     {
         try
         {
+            _companies = await Api.GetCompanyNamesAsync();
             var status = await Api.GetAuthStatusAsync();
             _currentUsername = status.Username;
+            _apiUnavailable = false;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is null)
+        {
+            // No response at all - the API process itself isn't reachable
+            // (as opposed to reachable-but-erroring, e.g. bad credentials).
+            _apiUnavailable = true;
+            _companies = [];
+            _currentUsername = null;
         }
         catch
         {
+            // API responded but with an error (e.g. bad credentials for the
+            // current session). It's reachable - individual pages surface their
+            // own errors for this, so don't show the "unavailable" banner here.
+            _apiUnavailable = false;
+            _companies = [];
             _currentUsername = null;
         }
     }
 
+    private async Task RetryAsync()
+    {
+        await LoadFromApiAsync();
+        StateHasChanged();
+    }
+
     private void OnSessionChanged() => _ = InvokeAsync(async () =>
     {
-        await RefreshUsernameAsync();
+        await LoadFromApiAsync();
         StateHasChanged();
     });
 
@@ -89,8 +133,12 @@
     private async Task LogoutAsync()
     {
         Session.Logout();
-        await RefreshUsernameAsync();
+        await LoadFromApiAsync();
     }
 
-    public void Dispose() => Session.Changed -= OnSessionChanged;
+    public void Dispose()
+    {
+        Session.Changed -= OnSessionChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
 }

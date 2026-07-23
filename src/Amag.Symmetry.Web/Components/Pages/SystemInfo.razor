@@ -40,6 +40,10 @@ else if (_info is not null)
     </table>
 
     <h2>Import record request types</h2>
+    @if (_importRecordRequestsError is not null)
+    {
+        <p class="status-error">@_importRecordRequestsError</p>
+    }
     @if (_importRecordRequests.Length == 0)
     {
         <p><em>Not loaded — <button type="button" class="link-button" @onclick="LoadImportRecordRequestsAsync">load</button></em></p>
@@ -119,9 +123,19 @@ else if (_info is not null)
         }
     }
 
+    private string? _importRecordRequestsError;
+
     private async Task LoadImportRecordRequestsAsync()
     {
-        _importRecordRequests = await Api.GetImportRecordRequestsAsync();
+        _importRecordRequestsError = null;
+        try
+        {
+            _importRecordRequests = await Api.GetImportRecordRequestsAsync();
+        }
+        catch (Exception ex)
+        {
+            _importRecordRequestsError = $"Could not load import record requests: {ex.Message}";
+        }
     }
 
     private async Task LoadPersonalDataTitlesAsync()
@@ -139,6 +153,13 @@ else if (_info is not null)
 
     private async Task VerifyLicenseAsync()
     {
-        _licenseResult = await Api.VerifyLicenseAsync(_licenseString);
+        try
+        {
+            _licenseResult = await Api.VerifyLicenseAsync(_licenseString);
+        }
+        catch (Exception ex)
+        {
+            _licenseResult = (false, $"Could not reach the API: {ex.Message}");
+        }
     }
 }
