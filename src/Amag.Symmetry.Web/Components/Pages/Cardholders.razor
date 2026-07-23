@@ -1,0 +1,192 @@
+@page "/cardholders"
+@implements IDisposable
+@inject SymmetryApiClient Api
+@inject CompanyFilterState CompanyFilter
+
+<PageTitle>Cardholders — Amag Symmetry</PageTitle>
+
+<h1>Cardholders</h1>
+
+<div>
+    <label>
+        Search by:
+        <select @bind="_searchMethod">
+            <option value="SEARCH_BY_LF_LASTNAME">Last name</option>
+            <option value="SEARCH_BY_LF_CARDNUMBER">Card number</option>
+            <option value="SEARCH_BY_LF_EMPLOYEEREF">Employee reference</option>
+        </select>
+    </label>
+    <input type="text" placeholder="Search text" @bind="_searchText" @bind:event="oninput" />
+    <button type="button" @onclick="SearchAsync">Search</button>
+</div>
+<p><em>Symmetry requires a search filter here &mdash; there's no "list all cardholders" mode (matches the manual's guidance against using this as a high-volume/bulk interface).</em></p>
+
+@if (_loading)
+{
+    <p>Searching...</p>
+}
+else if (_error is not null)
+{
+    <p class="status-error">@_error</p>
+}
+else if (_searched)
+{
+    <p>@FilteredCardHolders.Length result(s).</p>
+    <table>
+        <thead>
+            <tr><th>ID</th><th>First Name</th><th>Last Name</th><th>Employee Ref</th><th>Company</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var ch in FilteredCardHolders)
+            {
+                <tr>
+                    <td>@ch.CardHolderID</td>
+                    <td>@ch.FirstName</td>
+                    <td>@ch.LastName</td>
+                    <td>@ch.EmployeeReference</td>
+                    <td>@CompanyName(ch.CompanyID)</td>
+                    <td>
+                        <button type="button" class="link-button" @onclick="() => ShowDetailAsync(ch)">Details</button>
+                    </td>
+                </tr>
+                @if (_selectedCardHolderId == ch.CardHolderID)
+                {
+                    <tr>
+                        <td colspan="6">
+                            <strong>Cards</strong>
+                            @if (ch.CardInfo.Length == 0)
+                            {
+                                <p><em>(none)</em></p>
+                            }
+                            else
+                            {
+                                <ul>
+                                    @foreach (var card in ch.CardInfo)
+                                    {
+                                        <li>@card.CardNumberString — @(card.Active ? "active" : "inactive") (active from @card.ActiveDate, expires @card.ExpiryDate)</li>
+                                    }
+                                </ul>
+                            }
+
+                            <strong>Last activity</strong>
+                            @if (_detailLoading)
+                            {
+                                <p><em>Loading...</em></p>
+                            }
+                            else if (_detailError is not null)
+                            {
+                                <p class="status-error">@_detailError</p>
+                            }
+                            else
+                            {
+                                <ul>
+                                    <li>Last reader used: @(_lastReader is null ? "(none)" : IsSentinelDate(_lastReader.DateTimeOfTxn) ? $"{_lastReader.ReaderDescription} (no recorded activity)" : $"{_lastReader.ReaderDescription} at {_lastReader.DateTimeOfTxn}")</li>
+                                    <li>Current antipassback zone: @(_antiPassbackZone?.AntiPassbackZone.ToString() ?? "(unknown)") @(_antiPassbackZone is not null ? $"(via {_antiPassbackZone.ReaderDescription})" : "")</li>
+                                </ul>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private string _searchMethod = "SEARCH_BY_LF_LASTNAME";
+    private string _searchText = "";
+    private CardHolderDto[] _cardHolders = [];
+    private bool _loading;
+    private bool _searched;
+    private string? _error;
+
+    private Dictionary<int, string> _companyNames = [];
+
+    private int? _selectedCardHolderId;
+    private bool _detailLoading;
+    private string? _detailError;
+    private LastReaderDto? _lastReader;
+    private AntiPassbackZoneDto? _antiPassbackZone;
+
+    private CardHolderDto[] FilteredCardHolders =>
+        CompanyFilter.SelectedCompanyId is null ? _cardHolders : _cardHolders.Where(c => c.CompanyID == CompanyFilter.SelectedCompanyId).ToArray();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _companyNames = await Api.GetCompanyNamesAsync();
+        CompanyFilter.Changed += OnCompanyFilterChanged;
+    }
+
+    // Unlike Devices/Alarms/Activity (which load a broad dataset up front), this page only
+    // has results after an explicit search, and the company filter narrows that existing
+    // result set rather than re-querying Symmetry. If the prior search's results don't
+    // include the newly-selected company, re-run the same search so switching companies
+    // behaves consistently with the other pages instead of just going blank.
+    private void OnCompanyFilterChanged()
+    {
+        if (_searched)
+        {
+            _ = InvokeAsync(SearchAsync);
+        }
+        else
+        {
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public void Dispose() => CompanyFilter.Changed -= OnCompanyFilterChanged;
+
+    // AMAG uses 1992-01-01 (the system's own "start date" sentinel) to mean "no real
+    // timestamp recorded" rather than an actual date - e.g. a cardholder who has never
+    // used a reader, or an alarm that's never been acknowledged.
+    private static bool IsSentinelDate(string dateTimeOfTxn) => dateTimeOfTxn.StartsWith("1992-01-01");
+
+    private string CompanyName(int companyId) =>
+        _companyNames.TryGetValue(companyId, out var name) ? $"{name} ({companyId})" : companyId.ToString();
+
+    private async Task SearchAsync()
+    {
+        _loading = true;
+        _error = null;
+        _selectedCardHolderId = null;
+        try
+        {
+            _cardHolders = await Api.SearchCardHoldersAsync(_searchMethod, _searchText);
+            _searched = true;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not search cardholders: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ShowDetailAsync(CardHolderDto cardHolder)
+    {
+        if (_selectedCardHolderId == cardHolder.CardHolderID)
+        {
+            _selectedCardHolderId = null;
+            return;
+        }
+
+        _selectedCardHolderId = cardHolder.CardHolderID;
+        _detailLoading = true;
+        _detailError = null;
+        try
+        {
+            _lastReader = await Api.GetLastReaderUsedForCardHolderAsync(cardHolder.CardHolderID);
+            _antiPassbackZone = await Api.GetCurrentAntiPassbackZoneAsync(cardHolder.CardHolderID);
+        }
+        catch (Exception ex)
+        {
+            _detailError = $"Could not load details: {ex.Message}";
+        }
+        finally
+        {
+            _detailLoading = false;
+        }
+    }
+}

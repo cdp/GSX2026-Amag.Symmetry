@@ -1,6 +1,7 @@
 @page "/devices"
-@rendermode InteractiveServer
+@implements IDisposable
 @inject SymmetryApiClient Api
+@inject CompanyFilterState CompanyFilter
 
 <PageTitle>Devices — Amag Symmetry</PageTitle>
 
@@ -28,13 +29,13 @@ else if (_error is not null)
 }
 else
 {
-    <p>@_devices.Length device(s) of type @_deviceType.</p>
+    <p>@FilteredDevices.Length device(s) of type @_deviceType@(CompanyFilter.SelectedCompanyId is null ? "" : $" for {CompanyName(CompanyFilter.SelectedCompanyId.Value)}").</p>
     <table>
         <thead>
             <tr><th>ID</th><th>Description</th><th>Company</th><th></th></tr>
         </thead>
         <tbody>
-            @foreach (var device in _devices)
+            @foreach (var device in FilteredDevices)
             {
                 <tr>
                     <td>@device.DeviceID</td>
@@ -87,11 +88,19 @@ else
     private bool _statusLoading;
     private string? _statusError;
 
+    private DeviceDto[] FilteredDevices =>
+        CompanyFilter.SelectedCompanyId is null ? _devices : _devices.Where(d => d.CompanyID == CompanyFilter.SelectedCompanyId).ToArray();
+
     protected override async Task OnInitializedAsync()
     {
         _companyNames = await Api.GetCompanyNamesAsync();
         await LoadDevicesAsync();
+        CompanyFilter.Changed += OnCompanyFilterChanged;
     }
+
+    private void OnCompanyFilterChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => CompanyFilter.Changed -= OnCompanyFilterChanged;
 
     private string CompanyName(int companyId) =>
         _companyNames.TryGetValue(companyId, out var name) ? $"{name} ({companyId})" : companyId.ToString();
@@ -128,7 +137,9 @@ else
         _statusError = null;
         try
         {
-            _selectedStatus = await Api.GetDeviceStatusAsync(deviceId, _deviceType);
+            _selectedStatus = _deviceType == "DOOR_DEVICE"
+                ? await Api.GetDoorStatusAsync(deviceId)
+                : await Api.GetDeviceStatusAsync(deviceId, _deviceType);
         }
         catch (Exception ex)
         {

@@ -1,6 +1,7 @@
 @page "/alarms"
-@rendermode InteractiveServer
+@implements IDisposable
 @inject SymmetryApiClient Api
+@inject CompanyFilterState CompanyFilter
 
 <PageTitle>Outstanding Alarms — Amag Symmetry</PageTitle>
 
@@ -17,19 +18,19 @@ else if (_error is not null)
 }
 else
 {
-    <p>@_alarms.Length outstanding alarm(s). Showing the first 100.</p>
+    <p>@FilteredAlarms.Length outstanding alarm(s). Showing the first 100.</p>
     <table>
         <thead>
             <tr><th>ID</th><th>What</th><th>Where</th><th>Company</th><th>Priority</th><th>When</th></tr>
         </thead>
         <tbody>
-            @foreach (var alarm in _alarms.Take(100))
+            @foreach (var alarm in FilteredAlarms.Take(100))
             {
                 <tr>
                     <td>@alarm.AlarmID</td>
                     <td>@alarm.What</td>
                     <td>@alarm.Where</td>
-                    <td>@alarm.Company</td>
+                    <td>@alarm.Company (@alarm.CompanyID)</td>
                     <td>@alarm.Priority</td>
                     <td>@alarm.When</td>
                 </tr>
@@ -42,6 +43,9 @@ else
     private AlarmDto[] _alarms = [];
     private bool _loading = true;
     private string? _error;
+
+    private AlarmDto[] FilteredAlarms =>
+        CompanyFilter.SelectedCompanyId is null ? _alarms : _alarms.Where(a => a.CompanyID == CompanyFilter.SelectedCompanyId).ToArray();
 
     protected override async Task OnInitializedAsync()
     {
@@ -57,5 +61,11 @@ else
         {
             _loading = false;
         }
+
+        CompanyFilter.Changed += OnCompanyFilterChanged;
     }
+
+    private void OnCompanyFilterChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => CompanyFilter.Changed -= OnCompanyFilterChanged;
 }

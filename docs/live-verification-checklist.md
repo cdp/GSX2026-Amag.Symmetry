@@ -9,18 +9,18 @@ One row per SOAP method exposed by `smsXMLWebService` (45 total, confirmed direc
 | G4TLogin | Auth | Read-only | `GET /api/health/auth` | 2026-07-22 | Success — login true |
 | G4TGetDevices | Devices | Read-only | `GET /api/devices` | 2026-07-22 | Success — 668 real reader devices returned |
 | G4TGetDeviceStatus | Devices | Read-only | `GET /api/devices/{id}/status` | 2026-07-22 | Success |
-| G4TGetDoorStatus | Devices | Read-only | `GET /api/doors/{id}/status` | not yet verified | |
-| G4TGetDeviceAlarms | Devices/SystemInfo | Read-only | `GET /api/devices/{id}/alarm-definitions` | not yet verified | added this session |
-| G4TGetCardHolderInformation | CardHolder | Read-only | `POST /api/cardholders/search` | 2026-07-22 | Success — round-tripped, empty result for filter used |
-| G4TGetCardHolderInformationDocument | CardHolder | Read-only | `POST /api/cardholders/search/document` | not yet verified | |
-| G4TGetOutstandingAlarms | Alarms | Read-only | `GET /api/alarms/outstanding` | 2026-07-22 | Success — large real alarm dataset returned |
-| G4TGetOutstandingAlarmsDocument | Alarms | Read-only | none yet | not yet verified | |
-| G4TGetActivity | Alarms/Activity | Read-only | `POST /api/activity/search` | not yet verified | |
-| G4TGetActivityDocument | Alarms/Activity | Read-only | `POST /api/activity/search/document` | not yet verified | |
-| G4TGetLastReaderUsedForCardHolder | Alarms/Activity | Read-only | none yet | not yet verified | |
-| G4TGetLastReadersUsedForCardHolder | Alarms/Activity | Read-only | none yet | not yet verified | |
+| G4TGetDoorStatus | Devices | Read-only | `GET /api/doors/{id}/status` | 2026-07-23 | Reaches server correctly; this Symmetry install returns a fault: "Show Door Status On Graphics preference must be set to use this function" — a server-side admin setting, not a client bug |
+| G4TGetDeviceAlarms | Devices/SystemInfo | Read-only | `GET /api/devices/{id}/alarm-definitions` | 2026-07-23 | Success — real alarm-definition list returned |
+| G4TGetCardHolderInformation | CardHolder | Read-only | `POST /api/cardholders/search` | 2026-07-23 | Success — search by last name ("Smith") returns real cardholders. Bug found+fixed this session: leaving ActiveDateTime/InactiveDateTime at .NET's default(DateTime) sent `0001-01-01`, which SQL Server can't represent, causing a SOAP fault (and silently zeroing "no filter" results); API now defaults these to a safe wide range when unset |
+| G4TGetCardHolderInformationDocument | CardHolder | Read-only | `POST /api/cardholders/search/document` | 2026-07-23 | Success |
+| G4TGetOutstandingAlarms | Alarms | Read-only | `GET /api/alarms/outstanding` | 2026-07-22 | Success — large real alarm dataset returned (7,160 alarms observed) |
+| G4TGetOutstandingAlarmsDocument | Alarms | Read-only | `POST /api/alarms/outstanding/document` | 2026-07-23 | Success |
+| G4TGetActivity | Alarms/Activity | Read-only | `POST /api/activity/search` | 2026-07-23 | Success |
+| G4TGetActivityDocument | Alarms/Activity | Read-only | `POST /api/activity/search/document` | 2026-07-23 | Success |
+| G4TGetLastReaderUsedForCardHolder | Alarms/Activity | Read-only | `GET /api/cardholders/{id}/last-reader` | 2026-07-23 | Success |
+| G4TGetLastReadersUsedForCardHolder | Alarms/Activity | Read-only | `GET /api/cardholders/{id}/last-readers` | 2026-07-23 | Success |
 | G4TGetLastCardTransactionsForAReader | Alarms/Activity | Read-only | `GET /api/readers/{id}/transactions/last` | 2026-07-22 | Success |
-| G4TGetLastCardTransactionsForAReaderGroup | Alarms/Activity | Read-only | `GET /api/reader-groups/{id}/transactions/last` | not yet verified | |
+| G4TGetLastCardTransactionsForAReaderGroup | Alarms/Activity | Read-only | `GET /api/reader-groups/{id}/transactions/last` | 2026-07-23 | Success |
 | G4TGetSystemParameters | SystemInfo | Read-only | bundled in `GET /api/system/info` | 2026-07-22 | Success |
 | G4TGetVersionInformation | SystemInfo | Read-only | bundled in `GET /api/system/info` | 2026-07-22 | Success |
 | G4TGetCompanies | SystemInfo | Read-only | bundled in `GET /api/system/info` | 2026-07-22 | Success |
@@ -30,13 +30,13 @@ One row per SOAP method exposed by `smsXMLWebService` (45 total, confirmed direc
 | G4TGetDeviceTypes | SystemInfo | Read-only | bundled in `GET /api/system/info` | 2026-07-22 | Success |
 | G4TGetAdminTypes | SystemInfo | Read-only | bundled in `GET /api/system/info` | 2026-07-22 | Success |
 | G4TGetCommandTypes | SystemInfo | Read-only | bundled in `GET /api/system/info` | 2026-07-22 | Success |
-| G4TGetAlarmActivityCategory | SystemInfo | Read-only | bundled in `GET /api/system/info` | not yet verified | added this session, after the last live test of that endpoint |
-| G4TGetPersonalDataTitles | SystemInfo | Read-only | none yet | not yet verified | |
-| G4TGetCommands | SystemInfo | Read-only | none yet | not yet verified | |
-| G4TGetCurrentAntiPassbackZone | SystemInfo | Read-only | none yet | not yet verified | |
-| G4TGetImportRecordRequests | SystemInfo | Read-only | none yet | not yet verified | |
-| G4TGetImportCardHolderDataStatus | SystemInfo | Read-only | none yet | not yet verified | |
-| G4TVerifyLicense | SystemInfo | Read-only | none yet | not yet verified | |
+| G4TGetAlarmActivityCategory | SystemInfo | Read-only | bundled in `GET /api/system/info` | 2026-07-23 | Success |
+| G4TGetPersonalDataTitles | SystemInfo | Read-only | `GET /api/system/info/personal-data-titles` | 2026-07-23 | Success |
+| G4TGetCommands | SystemInfo | Read-only | `GET /api/devices/{id}/commands` | 2026-07-23 | Success — real per-device command list returned |
+| G4TGetCurrentAntiPassbackZone | SystemInfo | Read-only | `GET /api/cardholders/{id}/antipassback-zone/current` | 2026-07-23 | Success |
+| G4TGetImportRecordRequests | SystemInfo | Read-only | `GET /api/imports/record-requests` | 2026-07-23 | Success |
+| G4TGetImportCardHolderDataStatus | SystemInfo | Read-only | `GET /api/imports/cardholder-status` | 2026-07-23 | Endpoint reaches the server correctly; faulted on a test batch reference because Symmetry expects a real GUID ("Conversion failed... to uniqueidentifier"). Needs a real batch reference from an actual cardholder import (Phase 3, not yet done) for a full success-path test |
+| G4TVerifyLicense | SystemInfo | Read-only | `POST /api/system/license/verify` | 2026-07-23 | Endpoint reaches the server correctly; faulted on an empty test license string ("Array cannot be null"). Needs a real license string for a full success-path test |
 | G4TClearOutstandingAlarm | Alarms | **Mutating** | `POST /api/alarms/{alarmId}/clear?confirm=true` | not yet verified | requires sign-off — lowest risk, test first |
 | G4TAddAlarms | Alarms | **Mutating** | `POST /api/alarms/import?confirm=true` | not yet verified | requires sign-off |
 | G4TAddAlarmsWithCommandLine | Alarms | **Mutating** | `POST /api/alarms/import-with-command-line?confirm=true` | not yet verified | requires sign-off |
@@ -52,9 +52,11 @@ One row per SOAP method exposed by `smsXMLWebService` (45 total, confirmed direc
 | G4TSendDeviceCommand | DeviceCommand | **Mutating — highest risk** | `POST /api/devices/commands?confirm=true` | not yet verified | physically controls devices; test last, against a device the user controls and can observe |
 | G4TSendPCDoorControlAccessCommand | DeviceCommand | **Mutating — highest risk** | `POST /api/doors/access-command?confirm=true` | not yet verified | physically unlocks doors; test last, against a door the user controls and can observe |
 
+## All read-only methods now have REST endpoints and are live-verified
+
+As of 2026-07-23, every one of the 31 read-only SOAP methods has a REST endpoint and has been exercised against the live server at least once (two of them — `GetImportCardHolderDataStatus` and `VerifyLicense` — correctly reach the server but need real input data, not test placeholders, for a full success-path confirmation). Only the 14 mutating methods remain unverified, gated on per-method user sign-off.
+
 ## Notes
 
-- "Bundled in `GET /api/system/info`" methods were verified together as one endpoint call on 2026-07-22, except the two added later in the session (`G4TGetAlarmActivityCategory`, and the separately-endpointed `G4TGetDeviceAlarms`), which haven't been exercised live yet.
-- Several read-only methods have a facade method in `Amag.Symmetry.Client` but no REST endpoint yet (`GetPersonalDataTitles`, `GetCommands`, `GetCurrentAntiPassbackZone`, `GetImportRecordRequests`, `GetImportCardHolderDataStatus`, `VerifyLicense`, `GetLastReaderUsedForCardHolder`, `GetLastReadersUsedForCardHolder`, `GetOutstandingAlarmsDocument`) — add endpoints for these as needed, they're all safe to call anytime once wired up.
-- All 11 mutating REST endpoints exist and were confirmed (2026-07-22) to return `428 Precondition Required` without `?confirm=true` — the safety gate itself is verified. **No mutating SOAP method has actually been exercised against the live server** — every "not yet verified" row above needs the user's explicit go-ahead first, one method at a time.
+- `GetDoorStatus`'s server-side precondition ("Show Door Status On Graphics" must be enabled in Symmetry) is a Symmetry admin setting unrelated to this codebase — the Web UI's Devices page surfaces the fault message as-is when a door's status is requested.
 - Update this table's "Last verified" / "Result" columns whenever a method is actually exercised against the live server — don't guess or backfill without an actual test run.

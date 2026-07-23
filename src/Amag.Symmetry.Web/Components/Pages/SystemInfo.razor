@@ -1,5 +1,4 @@
 @page "/system-info"
-@rendermode InteractiveServer
 @inject SymmetryApiClient Api
 
 <PageTitle>System Info — Amag Symmetry</PageTitle>
@@ -39,12 +38,70 @@ else if (_info is not null)
             }
         </tbody>
     </table>
+
+    <h2>Import record request types</h2>
+    @if (_importRecordRequests.Length == 0)
+    {
+        <p><em>Not loaded — <button type="button" class="link-button" @onclick="LoadImportRecordRequestsAsync">load</button></em></p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var r in _importRecordRequests)
+            {
+                <li>@r.ImportRecordRequestDescription</li>
+            }
+        </ul>
+    }
+
+    <h2>Personal data titles</h2>
+    <div>
+        <label>Company: <input type="number" @bind="_personalDataTitlesCompanyId" style="width:5rem" /></label>
+        <label><input type="checkbox" @bind="_personalDataTitlesVisitors" /> Visitors</label>
+        <button type="button" @onclick="LoadPersonalDataTitlesAsync">Load</button>
+    </div>
+    @if (_personalDataTitlesError is not null)
+    {
+        <p class="status-error">@_personalDataTitlesError</p>
+    }
+    else if (_personalDataTitles.Length > 0)
+    {
+        <ul>
+            @foreach (var t in _personalDataTitles)
+            {
+                <li>@t.DataTitle (@t.FieldType)@(t.Mandatory ? " — required" : "")</li>
+            }
+        </ul>
+    }
+
+    <h2>Verify license</h2>
+    <p><em>Read-only check against Symmetry's licensing — requires a real license string to succeed.</em></p>
+    <div>
+        <input type="text" placeholder="License string" @bind="_licenseString" style="width:20rem" />
+        <button type="button" @onclick="VerifyLicenseAsync">Verify</button>
+    </div>
+    @if (_licenseResult is not null)
+    {
+        <p class="@(_licenseResult.Value.Success ? "status-ok" : "status-error")">
+            @(_licenseResult.Value.Success ? "License is valid." : _licenseResult.Value.Error)
+        </p>
+    }
 }
 
 @code {
     private SystemInfoDto? _info;
     private bool _loading = true;
     private string? _error;
+
+    private ImportRecordRequestDto[] _importRecordRequests = [];
+
+    private int _personalDataTitlesCompanyId;
+    private bool _personalDataTitlesVisitors;
+    private PersonalDataTitleDto[] _personalDataTitles = [];
+    private string? _personalDataTitlesError;
+
+    private string _licenseString = "";
+    private (bool Success, string? Error)? _licenseResult;
 
     protected override async Task OnInitializedAsync()
     {
@@ -60,5 +117,28 @@ else if (_info is not null)
         {
             _loading = false;
         }
+    }
+
+    private async Task LoadImportRecordRequestsAsync()
+    {
+        _importRecordRequests = await Api.GetImportRecordRequestsAsync();
+    }
+
+    private async Task LoadPersonalDataTitlesAsync()
+    {
+        _personalDataTitlesError = null;
+        try
+        {
+            _personalDataTitles = await Api.GetPersonalDataTitlesAsync(_personalDataTitlesCompanyId, _personalDataTitlesVisitors);
+        }
+        catch (Exception ex)
+        {
+            _personalDataTitlesError = $"Could not load personal data titles: {ex.Message}";
+        }
+    }
+
+    private async Task VerifyLicenseAsync()
+    {
+        _licenseResult = await Api.VerifyLicenseAsync(_licenseString);
     }
 }

@@ -13,6 +13,8 @@ builder.Services.AddHttpClient<SymmetryApiClient>(client =>
     client.BaseAddress = new Uri(baseUrl);
 });
 
+builder.Services.AddScoped<CompanyFilterState>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.

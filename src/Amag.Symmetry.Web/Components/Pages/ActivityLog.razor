@@ -1,0 +1,85 @@
+@page "/activity"
+@implements IDisposable
+@inject SymmetryApiClient Api
+@inject CompanyFilterState CompanyFilter
+
+<PageTitle>Activity — Amag Symmetry</PageTitle>
+
+<h1>Activity Search</h1>
+
+<div>
+    <label>From: <input type="datetime-local" @bind="_from" /></label>
+    <label>To: <input type="datetime-local" @bind="_to" /></label>
+    <button type="button" @onclick="SearchAsync">Search</button>
+</div>
+
+@if (_loading)
+{
+    <p>Searching...</p>
+}
+else if (_error is not null)
+{
+    <p class="status-error">@_error</p>
+}
+else if (_searched)
+{
+    <p>@FilteredActivities.Length result(s).</p>
+    <table>
+        <thead>
+            <tr><th>When</th><th>Where</th><th>Company</th><th>Condition</th><th>Priority</th><th>Who</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var a in FilteredActivities)
+            {
+                <tr>
+                    <td>@a.When</td>
+                    <td>@a.Where</td>
+                    <td>@a.Company (@a.CompanyID)</td>
+                    <td>@a.TxnConditionName</td>
+                    <td>@a.Priority</td>
+                    <td>@(a.Who is { FirstName.Length: > 0 } or { LastName.Length: > 0 } ? $"{a.Who!.FirstName} {a.Who.LastName}" : "")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private DateTime _from = DateTime.Today;
+    private DateTime _to = DateTime.Today.AddDays(1).AddSeconds(-1);
+    private ActivityDto[] _activities = [];
+    private bool _loading;
+    private bool _searched;
+    private string? _error;
+
+    private ActivityDto[] FilteredActivities =>
+        CompanyFilter.SelectedCompanyId is null ? _activities : _activities.Where(a => a.CompanyID == CompanyFilter.SelectedCompanyId).ToArray();
+
+    protected override void OnInitialized()
+    {
+        CompanyFilter.Changed += OnCompanyFilterChanged;
+    }
+
+    private void OnCompanyFilterChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => CompanyFilter.Changed -= OnCompanyFilterChanged;
+
+    private async Task SearchAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _activities = await Api.SearchActivityAsync(_from, _to);
+            _searched = true;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not search activity: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

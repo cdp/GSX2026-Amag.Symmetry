@@ -19,8 +19,12 @@ src/
                            before the real library was built. Kept as a standalone smoke test.
   Amag.Symmetry.Web/      Blazor Server read-only dashboard (proof of concept) - calls the
                            REST API over plain HttpClient, no dependency on Amag.Symmetry.Client
-                           or System.ServiceModel. Devices, device/door status, outstanding
-                           alarms, system info. No Phase 3 mutating actions exposed here yet.
+                           or System.ServiceModel. Pages: home/auth-check, devices (incl.
+                           device/door status), outstanding alarms, activity search,
+                           cardholders (search, card info, last-reader/antipassback lookups),
+                           system info. A company filter in the nav bar (CompanyFilterState,
+                           scoped per circuit) can limit any page to one company or show all.
+                           No Phase 3 mutating actions exposed here yet.
 tests/
   Amag.Symmetry.Client.Tests/   Unit tests for the facade + operation runner (mocked channel,
                                  no network calls).

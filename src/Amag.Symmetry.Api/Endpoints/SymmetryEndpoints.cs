@@ -13,6 +13,7 @@ public static class SymmetryEndpoints
         MapAlarmsAndActivity(app);
         MapTransactions(app);
         MapSystemInfo(app);
+        MapImports(app);
     }
 
     private static void MapHealth(WebApplication app)
@@ -68,6 +69,18 @@ public static class SymmetryEndpoints
             return Results.Ok(result);
         })
         .WithName("GetDeviceAlarmDefinitions");
+
+        app.MapGet("/api/devices/{deviceId:int}/commands", async (int deviceId, enDeviceTypes? deviceType, enCommandType? commandType, ISymmetrySystemInfoClient systemInfo) =>
+        {
+            var result = await systemInfo.GetCommandsAsync(new XML_GetDeviceCommandRequest
+            {
+                DeviceID = deviceId,
+                DeviceType = deviceType ?? enDeviceTypes.READER_DEVICE,
+                CommandType = commandType ?? default,
+            });
+            return Results.Ok(result);
+        })
+        .WithName("GetDeviceCommands");
     }
 
     private static void MapCardHolders(WebApplication app)
@@ -76,6 +89,7 @@ public static class SymmetryEndpoints
         // not a simple ID lookup - accepted as a JSON body rather than flattened into query params.
         app.MapPost("/api/cardholders/search", async (XML_CardHolderRequest request, ISymmetryCardHolderClient cardHolders) =>
         {
+            ApplyDefaultDateRange(request);
             var result = await cardHolders.GetCardHolderInformationAsync(request);
             return Results.Ok(result);
         })
@@ -83,10 +97,55 @@ public static class SymmetryEndpoints
 
         app.MapPost("/api/cardholders/search/document", async (XML_CardHolderRequest request, ISymmetryCardHolderClient cardHolders) =>
         {
+            ApplyDefaultDateRange(request);
             var result = await cardHolders.GetCardHolderInformationDocumentAsync(request);
             return Results.Ok(result);
         })
         .WithName("SearchCardHoldersPaginated");
+
+        app.MapGet("/api/cardholders/{cardHolderId:int}/last-reader", async (int cardHolderId, ISymmetryAlarmActivityClient alarms) =>
+        {
+            var result = await alarms.GetLastReaderUsedForCardHolderAsync(new XML_LastReaderUsedForCardHolderRequest { CardHolderID = cardHolderId });
+            return Results.Ok(result);
+        })
+        .WithName("GetLastReaderUsedForCardHolder");
+
+        app.MapGet("/api/cardholders/{cardHolderId:int}/last-readers", async (int cardHolderId, ISymmetryAlarmActivityClient alarms, int count = 10) =>
+        {
+            var result = await alarms.GetLastReadersUsedForCardHolderAsync(new XML_LastReadersUsedForCardHolderRequest
+            {
+                CardHolderID = cardHolderId,
+                NumberOfTransactions = count <= 0 ? 10 : count,
+            });
+            return Results.Ok(result);
+        })
+        .WithName("GetLastReadersUsedForCardHolder");
+
+        app.MapGet("/api/cardholders/{cardHolderId:int}/antipassback-zone/current", async (int cardHolderId, ISymmetrySystemInfoClient systemInfo) =>
+        {
+            var result = await systemInfo.GetCurrentAntiPassbackZoneAsync(new XML_GetCurrentAntiPassbackZoneRequest { CardHolderID = cardHolderId });
+            return Results.Ok(result);
+        })
+        .WithName("GetCurrentAntiPassbackZone");
+    }
+
+    /// <summary>
+    /// AMAG's server always applies ActiveDateTime/InactiveDateTime as a filter (per the manual),
+    /// so leaving them at .NET's default(DateTime) sends 0001-01-01 - a date SQL Server's datetime
+    /// type can't represent, which surfaces as a SOAP fault (or silently zeroes out results
+    /// depending on the query path). Default to a wide, safely-representable range when unset.
+    /// </summary>
+    private static void ApplyDefaultDateRange(XML_CardHolderRequest request)
+    {
+        if (request.ActiveDateTime == default)
+        {
+            request.ActiveDateTime = new DateTime(1990, 1, 1);
+        }
+
+        if (request.InactiveDateTime == default)
+        {
+            request.InactiveDateTime = new DateTime(2100, 1, 1);
+        }
     }
 
     private static void MapAlarmsAndActivity(WebApplication app)
@@ -97,6 +156,13 @@ public static class SymmetryEndpoints
             return Results.Ok(result);
         })
         .WithName("GetOutstandingAlarms");
+
+        app.MapPost("/api/alarms/outstanding/document", async (XML_AlarmRequest request, ISymmetryAlarmActivityClient alarms) =>
+        {
+            var result = await alarms.GetOutstandingAlarmsDocumentAsync(request);
+            return Results.Ok(result);
+        })
+        .WithName("GetOutstandingAlarmsPaginated");
 
         // Activity search is a rich, multi-field query (date range, txn ID, card holder, etc.) -
         // accepted as a JSON body rather than flattened into query params.
@@ -170,5 +236,38 @@ public static class SymmetryEndpoints
             });
         })
         .WithName("GetSystemInfo");
+
+        app.MapGet("/api/system/info/personal-data-titles", async (int companyId, bool visitors, ISymmetrySystemInfoClient systemInfo) =>
+        {
+            var result = await systemInfo.GetPersonalDataTitlesAsync(new XML_DataTitleRequest { CompanyID = companyId, Visitors = visitors });
+            return Results.Ok(result);
+        })
+        .WithName("GetPersonalDataTitles");
+    }
+
+    private static void MapImports(WebApplication app)
+    {
+        app.MapGet("/api/imports/record-requests", async (ISymmetrySystemInfoClient systemInfo) =>
+        {
+            var result = await systemInfo.GetImportRecordRequestsAsync();
+            return Results.Ok(result);
+        })
+        .WithName("GetImportRecordRequests");
+
+        app.MapGet("/api/imports/cardholder-status", async (string batchReference, ISymmetrySystemInfoClient systemInfo) =>
+        {
+            var result = await systemInfo.GetImportCardHolderDataStatusAsync(new XML_ImportDataCardHolderStatusDocument { BatchReference = batchReference });
+            return Results.Ok(result);
+        })
+        .WithName("GetImportCardHolderDataStatus");
+
+        app.MapPost("/api/system/license/verify", async (VerifyLicenseBody body, ISymmetrySystemInfoClient systemInfo) =>
+        {
+            await systemInfo.VerifyLicenseAsync(new XML_VerifyLicense { License = body.License });
+            return Results.Ok();
+        })
+        .WithName("VerifyLicense");
     }
 }
+
+public record VerifyLicenseBody(string License);

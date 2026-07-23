@@ -54,5 +54,60 @@ public sealed class SymmetryApiClient
         return info?.Companies.ToDictionary(c => c.CompanyID, c => c.CompanyDescription) ?? [];
     }
 
+    public async Task<ActivityDto[]> SearchActivityAsync(DateTime from, DateTime to, int pageSize = 50)
+    {
+        var body = new ActivitySearchRequest("SearchfromDate", from, to, true, pageSize);
+        var response = await _http.PostAsJsonAsync("/api/activity/search", body);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ActivityDto[]>() ?? [];
+    }
+
+    public async Task<CardHolderDto[]> SearchCardHoldersAsync(string searchMethod, string? argument, int pageSize = 50)
+    {
+        var body = new CardHolderSearchRequest(searchMethod, argument is null ? [] : [argument], IncludeCardData: true, UsePagination: true, PageSize: pageSize);
+        var response = await _http.PostAsJsonAsync("/api/cardholders/search", body);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<CardHolderDto[]>() ?? [];
+    }
+
+    public async Task<LastReaderDto?> GetLastReaderUsedForCardHolderAsync(int cardHolderId)
+    {
+        return await _http.GetFromJsonAsync<LastReaderDto>($"/api/cardholders/{cardHolderId}/last-reader");
+    }
+
+    public async Task<LastReaderDto[]> GetLastReadersUsedForCardHolderAsync(int cardHolderId, int count = 10)
+    {
+        return await _http.GetFromJsonAsync<LastReaderDto[]>($"/api/cardholders/{cardHolderId}/last-readers?count={count}") ?? [];
+    }
+
+    public async Task<AntiPassbackZoneDto?> GetCurrentAntiPassbackZoneAsync(int cardHolderId)
+    {
+        return await _http.GetFromJsonAsync<AntiPassbackZoneDto>($"/api/cardholders/{cardHolderId}/antipassback-zone/current");
+    }
+
+    public async Task<PersonalDataTitleDto[]> GetPersonalDataTitlesAsync(int companyId, bool visitors)
+    {
+        return await _http.GetFromJsonAsync<PersonalDataTitleDto[]>($"/api/system/info/personal-data-titles?companyId={companyId}&visitors={visitors}") ?? [];
+    }
+
+    public async Task<ImportRecordRequestDto[]> GetImportRecordRequestsAsync()
+    {
+        return await _http.GetFromJsonAsync<ImportRecordRequestDto[]>("/api/imports/record-requests") ?? [];
+    }
+
+    public async Task<(bool Success, string? Error)> VerifyLicenseAsync(string license)
+    {
+        var response = await _http.PostAsJsonAsync("/api/system/license/verify", new VerifyLicenseRequest(license));
+        if (response.IsSuccessStatusCode)
+        {
+            return (true, null);
+        }
+
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetailsDto>();
+        return (false, problem?.Detail ?? $"HTTP {(int)response.StatusCode}");
+    }
+
     private sealed record AuthResult(bool Authenticated);
+
+    private sealed record ProblemDetailsDto(string? Title, string? Detail);
 }

@@ -22,6 +22,16 @@ body {
     text-decoration: none;
 }
 
+.company-filter {
+    margin-left: auto;
+    color: white;
+    font-size: 0.9rem;
+}
+
+.company-filter select {
+    margin-left: 0.4rem;
+}
+
 .top-nav a:hover {
     text-decoration: underline;
 }
