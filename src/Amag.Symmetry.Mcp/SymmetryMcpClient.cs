@@ -52,15 +52,17 @@ public sealed class SymmetryMcpClient
         return await GetAsync<DeviceStatusDto[]>($"/api/doors/{doorId}/status") ?? [];
     }
 
-    public async Task<AlarmDto[]> GetOutstandingAlarmsAsync()
+    public async Task<AlarmDto[]> GetOutstandingAlarmsAsync(int? companyId = null)
     {
-        return await GetAsync<AlarmDto[]>("/api/alarms/outstanding") ?? [];
+        var alarms = await GetAsync<AlarmDto[]>("/api/alarms/outstanding") ?? [];
+        return companyId is null ? alarms : alarms.Where(a => a.CompanyID == companyId).ToArray();
     }
 
-    public async Task<ActivityDto[]> SearchActivityAsync(DateTime from, DateTime to, int pageSize = 50)
+    public async Task<ActivityDto[]> SearchActivityAsync(DateTime from, DateTime to, int? companyId = null, int pageSize = 500)
     {
         var body = new ActivitySearchRequest("SearchfromDate", from, to, true, pageSize);
-        return await PostAsync<ActivityDto[]>("/api/activity/search", body) ?? [];
+        var activity = await PostAsync<ActivityDto[]>("/api/activity/search", body) ?? [];
+        return companyId is null ? activity : activity.Where(a => a.CompanyID == companyId).ToArray();
     }
 
     public async Task<CardHolderDto[]> SearchCardHoldersAsync(string searchMethod, string? argument, int pageSize = 50)

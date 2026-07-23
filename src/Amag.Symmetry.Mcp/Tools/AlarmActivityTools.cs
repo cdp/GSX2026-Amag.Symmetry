@@ -13,17 +13,19 @@ public sealed class AlarmActivityTools
         _client = client;
     }
 
-    [McpServerTool, Description("Lists all currently outstanding (uncleared) alarms across the whole system - can be a large list. Each alarm includes its company/location, what happened, priority, and when.")]
-    public async Task<AlarmDto[]> ListOutstandingAlarms()
+    [McpServerTool, Description("Lists currently outstanding (uncleared) alarms. AMAG's alarm query has no company/location field, so this always fetches every outstanding alarm system-wide first, then filters to companyId if you pass one - use get_system_info to look up a company's ID by name first. Without companyId this can be a large list.")]
+    public async Task<AlarmDto[]> ListOutstandingAlarms(
+        [Description("Optional company ID to restrict results to (from get_system_info). Omit to return alarms for every company.")] int? companyId = null)
     {
-        return await _client.GetOutstandingAlarmsAsync();
+        return await _client.GetOutstandingAlarmsAsync(companyId);
     }
 
-    [McpServerTool, Description("Searches activity/event history (not just alarms - includes normal access events too) within a date/time range.")]
+    [McpServerTool, Description("Searches activity/event history (not just alarms - includes normal access events too) within a date/time range. AMAG's activity query has no company/location field, so this fetches up to 500 system-wide matches for the date range first, then filters to companyId if you pass one - use get_system_info to look up a company's ID by name first. On a very high-volume day across the whole system, results for a specific company could be missing if that company's records fall outside the first 500 - narrow the date range if you suspect that.")]
     public async Task<ActivityDto[]> SearchActivity(
         [Description("Start of the date/time range to search, e.g. 2026-07-23T00:00:00.")] DateTime from,
-        [Description("End of the date/time range to search, e.g. 2026-07-23T23:59:59.")] DateTime to)
+        [Description("End of the date/time range to search, e.g. 2026-07-23T23:59:59.")] DateTime to,
+        [Description("Optional company ID to restrict results to (from get_system_info). Omit to return activity for every company.")] int? companyId = null)
     {
-        return await _client.SearchActivityAsync(from, to);
+        return await _client.SearchActivityAsync(from, to, companyId);
     }
 }

@@ -110,6 +110,23 @@ Credentials work like the Web UI's login, adapted for a single-process server: i
 
 Tool errors surface the real reason from the API (e.g. an AMAG precondition like "Show Door Status On Graphics preference must be set") rather than a generic message — tool code must throw `ModelContextProtocol.McpException` for this to work; other exception types are deliberately reduced to a generic message by the SDK to avoid leaking internal details.
 
+`list_outstanding_alarms` and `search_activity` both take an optional `companyId` to restrict results to one company/building (e.g. "what's outstanding at 100 Wilshire") — look up the ID first via `get_system_info`. AMAG's underlying alarm/activity queries have no company field at all, so this filters client-side after fetching results, same as the Web UI's company filter; `search_activity` fetches up to 500 matches per call, so a company's records could still be missed on an extremely high-volume day across the whole system if you don't narrow the date range. There is no equivalent for `search_card_holders` — AMAG's cardholder search only supports last name/card number/employee reference, with no "all cardholders for a company" mode, so "list cardholders at 100 Wilshire" isn't answerable via this API at all.
+
+### Example queries
+
+Once the MCP server is registered, you can ask things like:
+
+- "Is the Amag Symmetry connection working right now?" → `check_symmetry_connection`
+- "What companies are configured in the system, and what are their IDs?" → `get_system_info`
+- "List all reader devices." / "Show me the door devices." → `list_devices`
+- "What's the status of device 583?" → `get_device_status`
+- "What's the status of door 583?" → `get_door_status` (needs "Show Door Status On Graphics" enabled for that door, or you'll get that exact error back)
+- "What alarms are currently outstanding at 100 Wilshire?" → `get_system_info` (to resolve the company ID), then `list_outstanding_alarms`
+- "Show me all activity at 100 Wilshire yesterday." → `get_system_info`, then `search_activity`
+- "Find cardholders with the last name Smith." → `search_card_holders`
+- "When did cardholder 98997 last use a reader, and which one?" → `get_cardholder_last_reader`
+- "What's cardholder 98997's current antipassback zone?" → `get_cardholder_antipassback_zone`
+
 ## Safety rails
 
 - Mutating REST endpoints (Phase 3 - device commands, alarm clear/add, cardholder import, access-code/group edits) require an explicit `confirm=true` query parameter; omitting it returns `428 Precondition Required` describing what the call would do instead of executing it.

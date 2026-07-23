@@ -13,7 +13,7 @@ public sealed class CardHolderTools
         _client = client;
     }
 
-    [McpServerTool, Description("Searches for cardholders. Symmetry requires an actual search filter here - there is no \"list all cardholders\" mode (matches AMAG's own guidance against using this as a bulk/high-volume interface). Returns each match's ID, name, employee reference, company, and card info.")]
+    [McpServerTool, Description("Searches for cardholders by last name, card number, or employee reference. There is no company/location-only search - AMAG's cardholder query has no such mode (matches its own guidance against using this as a bulk/high-volume interface) and requires one of the three search values above. If asked for \"all cardholders at <company>\" with no name/card/employee-ref given, say this isn't possible via this API rather than guessing - the closest options are searching by a name you do have, or asking the AMAG system administrator to run a company-scoped export directly in Symmetry. Returns each match's ID, name, employee reference, company, and card info - which lets you confirm whether a match belongs to the expected company after finding them by name.")]
     public async Task<CardHolderDto[]> SearchCardHolders(
         [Description("One of: SEARCH_BY_LF_LASTNAME, SEARCH_BY_LF_CARDNUMBER, SEARCH_BY_LF_EMPLOYEEREF.")] string searchMethod,
         [Description("The text to search for - e.g. a last name, card number, or employee reference, matching searchMethod.")] string searchText)
