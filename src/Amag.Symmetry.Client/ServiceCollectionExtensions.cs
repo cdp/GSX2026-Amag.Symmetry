@@ -18,6 +18,9 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ISymmetryCardHolderClient, SymmetryCardHolderClient>();
         services.AddTransient<ISymmetryAlarmActivityClient, SymmetryAlarmActivityClient>();
         services.AddTransient<ISymmetrySystemInfoClient, SymmetrySystemInfoClient>();
+        services.AddTransient<ISymmetryDeviceCommandClient, SymmetryDeviceCommandClient>();
+        services.AddTransient<ISymmetryAlarmMutationClient, SymmetryAlarmMutationClient>();
+        services.AddTransient<ISymmetryAccessManagementClient, SymmetryAccessManagementClient>();
         return services;
     }
 }

@@ -37,23 +37,24 @@ One row per SOAP method exposed by `smsXMLWebService` (45 total, confirmed direc
 | G4TGetImportRecordRequests | SystemInfo | Read-only | none yet | not yet verified | |
 | G4TGetImportCardHolderDataStatus | SystemInfo | Read-only | none yet | not yet verified | |
 | G4TVerifyLicense | SystemInfo | Read-only | none yet | not yet verified | |
-| G4TClearOutstandingAlarm | Alarms | **Mutating** | Phase 3 | not yet verified | requires sign-off |
-| G4TAddAlarms | Alarms | **Mutating** | Phase 3 | not yet verified | requires sign-off |
-| G4TAddAlarmsWithCommandLine | Alarms | **Mutating** | Phase 3 | not yet verified | requires sign-off |
-| G4TAddExtendedAlarms | Alarms | **Mutating** | Phase 3 | not yet verified | requires sign-off |
-| G4TSetAlarmActivityCategory | Alarms | **Mutating** | Phase 3 | not yet verified | requires sign-off |
-| G4TImportCardHolderData | AccessMgmt | **Mutating** | Phase 3 | not yet verified | requires sign-off |
-| G4TEditAccessCode | AccessMgmt | **Mutating** | Phase 3 | not yet verified | requires sign-off |
-| G4TEditFloorGroup | AccessMgmt | **Mutating** | Phase 3 | not yet verified | requires sign-off |
-| G4TEditReaderGroup | AccessMgmt | **Mutating** | Phase 3 | not yet verified | requires sign-off |
-| G4TRename | AccessMgmt | **Mutating** | Phase 3 | not yet verified | requires sign-off |
-| G4TSetCardHoldersAntipassbackZone | AccessMgmt | **Mutating** | Phase 3 | not yet verified | requires sign-off |
-| G4TSetCardHoldersAntipassbackToNeutral | AccessMgmt | **Mutating** | Phase 3 | not yet verified | requires sign-off |
-| G4TSendDeviceCommand | DeviceCommand | **Mutating — highest risk** | Phase 3 | not yet verified | physically controls devices; test last, against a device the user controls and can observe |
-| G4TSendPCDoorControlAccessCommand | DeviceCommand | **Mutating — highest risk** | Phase 3 | not yet verified | physically unlocks doors; test last, against a door the user controls and can observe |
+| G4TClearOutstandingAlarm | Alarms | **Mutating** | `POST /api/alarms/{alarmId}/clear?confirm=true` | not yet verified | requires sign-off — lowest risk, test first |
+| G4TAddAlarms | Alarms | **Mutating** | `POST /api/alarms/import?confirm=true` | not yet verified | requires sign-off |
+| G4TAddAlarmsWithCommandLine | Alarms | **Mutating** | `POST /api/alarms/import-with-command-line?confirm=true` | not yet verified | requires sign-off |
+| G4TAddExtendedAlarms | Alarms | **Mutating** | `POST /api/alarms/import-extended?confirm=true` | not yet verified | requires sign-off |
+| G4TSetAlarmActivityCategory | Alarms | **Mutating** | `PUT /api/alarms/categories?confirm=true` | not yet verified | requires sign-off |
+| G4TImportCardHolderData | AccessMgmt | **Mutating** | `POST /api/cardholders/import?confirm=true` | not yet verified | requires sign-off — low risk, test early |
+| G4TEditAccessCode | AccessMgmt | **Mutating** | `PUT /api/access-codes?confirm=true` | not yet verified | requires sign-off |
+| G4TEditFloorGroup | AccessMgmt | **Mutating** | `PUT /api/floor-groups?confirm=true` | not yet verified | requires sign-off |
+| G4TEditReaderGroup | AccessMgmt | **Mutating** | `PUT /api/reader-groups?confirm=true` | not yet verified | requires sign-off |
+| G4TRename | AccessMgmt | **Mutating** | `PUT /api/devices/{id}/rename?confirm=true` | not yet verified | requires sign-off |
+| G4TSetCardHoldersAntipassbackZone | AccessMgmt | **Mutating** | `PUT /api/cardholders/{id}/antipassback-zone?confirm=true` | not yet verified | requires sign-off |
+| G4TSetCardHoldersAntipassbackToNeutral | AccessMgmt | **Mutating** | `POST /api/cardholders/{id}/antipassback-zone/reset?confirm=true` | not yet verified | requires sign-off |
+| G4TSendDeviceCommand | DeviceCommand | **Mutating — highest risk** | `POST /api/devices/commands?confirm=true` | not yet verified | physically controls devices; test last, against a device the user controls and can observe |
+| G4TSendPCDoorControlAccessCommand | DeviceCommand | **Mutating — highest risk** | `POST /api/doors/access-command?confirm=true` | not yet verified | physically unlocks doors; test last, against a door the user controls and can observe |
 
 ## Notes
 
 - "Bundled in `GET /api/system/info`" methods were verified together as one endpoint call on 2026-07-22, except the two added later in the session (`G4TGetAlarmActivityCategory`, and the separately-endpointed `G4TGetDeviceAlarms`), which haven't been exercised live yet.
 - Several read-only methods have a facade method in `Amag.Symmetry.Client` but no REST endpoint yet (`GetPersonalDataTitles`, `GetCommands`, `GetCurrentAntiPassbackZone`, `GetImportRecordRequests`, `GetImportCardHolderDataStatus`, `VerifyLicense`, `GetLastReaderUsedForCardHolder`, `GetLastReadersUsedForCardHolder`, `GetOutstandingAlarmsDocument`) — add endpoints for these as needed, they're all safe to call anytime once wired up.
+- All 11 mutating REST endpoints exist and were confirmed (2026-07-22) to return `428 Precondition Required` without `?confirm=true` — the safety gate itself is verified. **No mutating SOAP method has actually been exercised against the live server** — every "not yet verified" row above needs the user's explicit go-ahead first, one method at a time.
 - Update this table's "Last verified" / "Result" columns whenever a method is actually exercised against the live server — don't guess or backfill without an actual test run.

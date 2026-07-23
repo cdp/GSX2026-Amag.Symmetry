@@ -24,9 +24,11 @@ Also filled a Phase 1 gap: `G4TGetDeviceAlarms` and `G4TGetAlarmActivityCategory
 
 `README.md`, `docs/live-verification-checklist.md`, this roadmap. A project memory was saved for cross-session continuity (repo location, phase status, key decisions).
 
-## Phase 3 — State-changing methods (in progress)
+## Phase 3 — State-changing methods ✅ code-complete (2026-07-22), live-testing not yet started
 
-New interfaces: `ISymmetryDeviceCommandClient` (device/door commands — highest physical risk), `ISymmetryAlarmMutationClient` (alarm clear/add/categorize), `ISymmetryAccessManagementClient` (access codes, reader/floor groups, rename, cardholder import, antipassback setters). REST endpoints require `confirm=true` or return `428 Precondition Required`. Building the code is in scope now; **live-testing any individual mutating call still requires the user's explicit per-method sign-off**, recorded in `docs/live-verification-checklist.md`, lowest-risk first.
+New interfaces: `ISymmetryDeviceCommandClient` (device/door commands — highest physical risk), `ISymmetryAlarmMutationClient` (alarm clear/add/categorize), `ISymmetryAccessManagementClient` (access codes, reader/floor groups, rename, cardholder import, antipassback setters). 11 new REST endpoints, all gated by a `RequireConfirmationFilter` requiring `?confirm=true` or returning `428 Precondition Required` — verified live against the running API (without `confirm=true`) that the gate blocks every mutating endpoint while read-only endpoints are unaffected.
+
+**No mutating SOAP method has actually been exercised against the live server yet** — that requires the user's explicit per-method sign-off, lowest-risk first (alarm clear, cardholder import) before highest-risk (device/door commands). See `docs/live-verification-checklist.md`.
 
 ## Phase 4 — Web UI proof of concept (design complete, not built)
 
