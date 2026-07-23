@@ -7,6 +7,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
+builder.Services.AddScoped<AuthSessionState>();
+
 builder.Services.AddHttpClient<SymmetryApiClient>(client =>
 {
     var baseUrl = builder.Configuration["SymmetryApi:BaseUrl"] ?? "http://localhost:5096";

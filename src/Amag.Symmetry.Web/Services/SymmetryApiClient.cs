@@ -3,30 +3,68 @@ using Amag.Symmetry.Web.Models;
 
 namespace Amag.Symmetry.Web.Services;
 
-/// <summary>Thin wrapper over the Amag.Symmetry.Api REST surface. No SOAP/WCF dependency here by design.</summary>
+/// <summary>
+/// Thin wrapper over the Amag.Symmetry.Api REST surface. No SOAP/WCF dependency here by design.
+///
+/// Reads AuthSessionState directly (rather than via an IHttpClientFactory DelegatingHandler)
+/// because typed-client message handlers are resolved from IHttpClientFactory's own internally
+/// rotated DI scope, not the current Blazor circuit's scope - a handler would silently see a
+/// different AuthSessionState instance than the one Login/MainLayout use.
+/// </summary>
 public sealed class SymmetryApiClient
 {
     private readonly HttpClient _http;
+    private readonly AuthSessionState _session;
 
-    public SymmetryApiClient(HttpClient http)
+    public SymmetryApiClient(HttpClient http, AuthSessionState session)
     {
         _http = http;
+        _session = session;
+    }
+
+    private void SyncAuthHeaders()
+    {
+        _http.DefaultRequestHeaders.Remove("X-Amag-Username");
+        _http.DefaultRequestHeaders.Remove("X-Amag-Password");
+        if (_session.IsLoggedIn)
+        {
+            // Base64-encoded so passwords with special/non-ASCII characters survive
+            // raw HTTP header transmission intact (found via live testing: a real
+            // password with special characters was getting mangled as a literal header value).
+            _http.DefaultRequestHeaders.Add("X-Amag-Username", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(_session.Username!)));
+            _http.DefaultRequestHeaders.Add("X-Amag-Password", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(_session.Password!)));
+        }
     }
 
     public async Task<bool> CheckAuthAsync()
     {
-        var result = await _http.GetFromJsonAsync<AuthResult>("/api/health/auth");
-        return result?.Authenticated ?? false;
+        var result = await GetAuthStatusAsync();
+        return result.Authenticated;
+    }
+
+    public async Task<AuthStatusDto> GetAuthStatusAsync()
+    {
+        SyncAuthHeaders();
+        return await _http.GetFromJsonAsync<AuthStatusDto>("/api/health/auth") ?? new AuthStatusDto(false, "");
+    }
+
+    public async Task<bool> HasDefaultCredentialsAsync()
+    {
+        SyncAuthHeaders();
+        var result = await _http.GetFromJsonAsync<HasDefaultCredentialsDto>("/api/health/has-default-credentials");
+        return result?.HasDefaultCredentials ?? false;
     }
 
     public async Task<DeviceDto[]> GetDevicesAsync(string? deviceType = null)
     {
+        SyncAuthHeaders();
         var url = deviceType is null ? "/api/devices" : $"/api/devices?deviceType={deviceType}";
         return await _http.GetFromJsonAsync<DeviceDto[]>(url) ?? [];
     }
 
     public async Task<DeviceStatusDto[]> GetDeviceStatusAsync(int deviceId, string? deviceType = null)
     {
+        SyncAuthHeaders();
         var url = deviceType is null
             ? $"/api/devices/{deviceId}/status"
             : $"/api/devices/{deviceId}/status?deviceType={deviceType}";
@@ -35,16 +73,19 @@ public sealed class SymmetryApiClient
 
     public async Task<DeviceStatusDto[]> GetDoorStatusAsync(int doorId)
     {
+        SyncAuthHeaders();
         return await _http.GetFromJsonAsync<DeviceStatusDto[]>($"/api/doors/{doorId}/status") ?? [];
     }
 
     public async Task<AlarmDto[]> GetOutstandingAlarmsAsync()
     {
+        SyncAuthHeaders();
         return await _http.GetFromJsonAsync<AlarmDto[]>("/api/alarms/outstanding") ?? [];
     }
 
     public async Task<SystemInfoDto?> GetSystemInfoAsync()
     {
+        SyncAuthHeaders();
         return await _http.GetFromJsonAsync<SystemInfoDto>("/api/system/info");
     }
 
@@ -56,6 +97,7 @@ public sealed class SymmetryApiClient
 
     public async Task<ActivityDto[]> SearchActivityAsync(DateTime from, DateTime to, int pageSize = 50)
     {
+        SyncAuthHeaders();
         var body = new ActivitySearchRequest("SearchfromDate", from, to, true, pageSize);
         var response = await _http.PostAsJsonAsync("/api/activity/search", body);
         response.EnsureSuccessStatusCode();
@@ -64,6 +106,7 @@ public sealed class SymmetryApiClient
 
     public async Task<CardHolderDto[]> SearchCardHoldersAsync(string searchMethod, string? argument, int pageSize = 50)
     {
+        SyncAuthHeaders();
         var body = new CardHolderSearchRequest(searchMethod, argument is null ? [] : [argument], IncludeCardData: true, UsePagination: true, PageSize: pageSize);
         var response = await _http.PostAsJsonAsync("/api/cardholders/search", body);
         response.EnsureSuccessStatusCode();
@@ -72,31 +115,37 @@ public sealed class SymmetryApiClient
 
     public async Task<LastReaderDto?> GetLastReaderUsedForCardHolderAsync(int cardHolderId)
     {
+        SyncAuthHeaders();
         return await _http.GetFromJsonAsync<LastReaderDto>($"/api/cardholders/{cardHolderId}/last-reader");
     }
 
     public async Task<LastReaderDto[]> GetLastReadersUsedForCardHolderAsync(int cardHolderId, int count = 10)
     {
+        SyncAuthHeaders();
         return await _http.GetFromJsonAsync<LastReaderDto[]>($"/api/cardholders/{cardHolderId}/last-readers?count={count}") ?? [];
     }
 
     public async Task<AntiPassbackZoneDto?> GetCurrentAntiPassbackZoneAsync(int cardHolderId)
     {
+        SyncAuthHeaders();
         return await _http.GetFromJsonAsync<AntiPassbackZoneDto>($"/api/cardholders/{cardHolderId}/antipassback-zone/current");
     }
 
     public async Task<PersonalDataTitleDto[]> GetPersonalDataTitlesAsync(int companyId, bool visitors)
     {
+        SyncAuthHeaders();
         return await _http.GetFromJsonAsync<PersonalDataTitleDto[]>($"/api/system/info/personal-data-titles?companyId={companyId}&visitors={visitors}") ?? [];
     }
 
     public async Task<ImportRecordRequestDto[]> GetImportRecordRequestsAsync()
     {
+        SyncAuthHeaders();
         return await _http.GetFromJsonAsync<ImportRecordRequestDto[]>("/api/imports/record-requests") ?? [];
     }
 
     public async Task<(bool Success, string? Error)> VerifyLicenseAsync(string license)
     {
+        SyncAuthHeaders();
         var response = await _http.PostAsJsonAsync("/api/system/license/verify", new VerifyLicenseRequest(license));
         if (response.IsSuccessStatusCode)
         {
@@ -106,8 +155,6 @@ public sealed class SymmetryApiClient
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetailsDto>();
         return (false, problem?.Detail ?? $"HTTP {(int)response.StatusCode}");
     }
-
-    private sealed record AuthResult(bool Authenticated);
 
     private sealed record ProblemDetailsDto(string? Title, string? Detail);
 }

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Amag.Symmetry.Api.Auth;
 using Amag.Symmetry.Api.Endpoints;
 using Amag.Symmetry.Api.ErrorHandling;
 using Amag.Symmetry.Client;
@@ -12,6 +13,11 @@ if (builder.Environment.IsDevelopment())
 {
     builder.Configuration.AddUserSecrets<Program>();
 }
+
+// Registered before AddAmagSymmetryClient so it wins over the library's default
+// options-only provider (TryAddScoped inside AddAmagSymmetryClient is then a no-op).
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ISymmetryCredentialsProvider, HttpHeaderSymmetryCredentialsProvider>();
 
 builder.Services.AddAmagSymmetryClient(options =>
     builder.Configuration.GetSection(SymmetryClientOptions.SectionName).Bind(options));

@@ -52,6 +52,21 @@ Added a company-wide filter (dropdown in the nav bar, `CompanyFilterState` scope
 - AMAG uses `1992-01-01` (matching the system's own start date) as a "no real timestamp" sentinel (e.g., a cardholder who's never used a reader) — the Cardholders page now detects this and shows "no recorded activity" instead of the raw sentinel date.
 - Company name/ID were shown inconsistently across pages (some had names, some just IDs, some neither) — standardized on "Name (ID)" everywhere so results can be cross-checked between pages.
 
+## Phase D — Per-user login/logout for the Web UI ✅ (2026-07-23)
+
+The API previously used one fixed service-account credential (from env vars/user-secrets) for every SOAP call, regardless of who was using the Web UI. Added support for multiple simultaneous users, each optionally logging in with their own AMAG account:
+
+- `ISymmetryCredentialsProvider` (new interface in `Amag.Symmetry.Client`) resolves credentials per-call instead of once at startup. Default implementation (`OptionsSymmetryCredentialsProvider`) preserves today's behavior exactly. `SymmetryClientFactory`/`SymmetryOperationRunner` moved from Singleton to Scoped lifetime to support this (a Singleton can't safely consume a Scoped dependency).
+- `Amag.Symmetry.Api` registers its own `HttpHeaderSymmetryCredentialsProvider` (via `TryAddScoped` override, registered before `AddAmagSymmetryClient`) that uses per-request `X-Amag-Username`/`X-Amag-Password` headers when present, falling back to the configured default otherwise. New `GET /api/health/has-default-credentials` endpoint; `GET /api/health/auth` now also returns which username was actually used.
+- `Amag.Symmetry.Web` gets a `/login` page and a `Logout` nav-bar link. Credentials are held only in memory for that browser session (`AuthSessionState`, scoped per circuit) — never written to disk. The nav bar shows which username is currently in effect (the logged-in user, or the default with an explicit "(default)" label).
+- This naturally supports multiple concurrent users correctly with no shared/static state: each browser session holds its own credentials, and the API already builds a fresh SOAP channel per call.
+
+**Real bugs found and fixed via live testing (three rounds, using the known-good default account as a control to isolate the actual cause):**
+- **Wrong first hypothesis, ruled out**: the manual's own sample code lowercases the password before sending it (`txtPassword.Text.ToLower()`). Applying that same lowercasing to the login page did *not* fix a real login failure — proving this particular account's password is genuinely case-sensitive, and the manual's sample is not a reliable convention to copy here.
+- **Real bug #1**: `IHttpClientFactory` typed-client message handlers (`AddHttpMessageHandler`) are resolved from the factory's own internally-rotated DI scope, *not* the current Blazor Server circuit's scope — a `DelegatingHandler` reading `AuthSessionState` silently saw a different instance than the one Login/MainLayout used, so login headers were never actually attached. Fixed by having `SymmetryApiClient` read `AuthSessionState` directly (it's constructed within the correct per-circuit scope) instead of via a handler.
+- **Real bug #2**: raw HTTP header values don't reliably survive special/non-ASCII characters — a real password with special characters got mangled in transit. Fixed by Base64-encoding both header values on the way out and decoding them on the way in.
+- **Real bug #3, self-inflicted**: while chasing bug #1/#2, the password-lowercasing from the first (already-ruled-out) hypothesis was left in place and was actively corrupting a correctly-cased real password. Removed once the actual bugs above were fixed and this was still failing.
+
 ## Phase 5 — LLM natural-language interface (design deferred)
 
 Decision between an MCP server (usable natively from Claude Code/Desktop) vs. a standalone chat web app deferred until after Phase 3 ships and the REST surface is proven out. Settled regardless of approach: v1 is read-only only — no natural-language path to any mutating action until a dedicated explicit-confirmation design exists.

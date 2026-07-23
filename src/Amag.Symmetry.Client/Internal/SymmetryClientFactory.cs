@@ -6,10 +6,12 @@ namespace Amag.Symmetry.Client.Internal;
 internal sealed class SymmetryClientFactory : ISymmetryChannelFactory
 {
     private readonly SymmetryClientOptions _options;
+    private readonly ISymmetryCredentialsProvider _credentialsProvider;
 
-    public SymmetryClientFactory(IOptions<SymmetryClientOptions> options)
+    public SymmetryClientFactory(IOptions<SymmetryClientOptions> options, ISymmetryCredentialsProvider credentialsProvider)
     {
         _options = options.Value;
+        _credentialsProvider = credentialsProvider;
     }
 
     public ISymmetryChannel Create()
@@ -20,8 +22,9 @@ internal sealed class SymmetryClientFactory : ISymmetryChannelFactory
                 SMSXMLWebServiceClient.EndpointConfiguration.WSHttpBinding_ISMSXMLWebService,
                 _options.EndpointUrl);
 
-        client.ClientCredentials.UserName.UserName = _options.Username;
-        client.ClientCredentials.UserName.Password = _options.Password;
+        var (username, password) = _credentialsProvider.GetCredentials();
+        client.ClientCredentials.UserName.UserName = username;
+        client.ClientCredentials.UserName.Password = password;
         return client;
     }
 }

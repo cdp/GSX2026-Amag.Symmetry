@@ -1,0 +1,65 @@
+@page "/login"
+@inject SymmetryApiClient Api
+@inject AuthSessionState Session
+@inject NavigationManager Nav
+
+<PageTitle>Log in — Amag Symmetry</PageTitle>
+
+<h1>Log in</h1>
+<p><em>Credentials are held in memory for this browser session only - never written to disk. Logging in overrides the API's default service-account credentials (if any) for everything you do in this session.</em></p>
+
+<div>
+    <label>Username: <input @bind="_username" /></label>
+</div>
+<div>
+    <label>Password: <input type="password" @bind="_password" /></label>
+</div>
+<button type="button" @onclick="LoginAsync" disabled="@_loading">Log in</button>
+
+@if (_loading)
+{
+    <p>Checking credentials...</p>
+}
+else if (_error is not null)
+{
+    <p class="status-error">@_error</p>
+}
+
+@code {
+    private string _username = "";
+    private string _password = "";
+    private bool _loading;
+    private string? _error;
+
+    private async Task LoginAsync()
+    {
+        _loading = true;
+        _error = null;
+        // Note: the manual's own sample lowercases the password before sending it, but live
+        // testing showed that actively breaks a real case-sensitive password (this account's
+        // password matches the working default exactly, case included) - not applied here.
+        Session.SetSession(_username, _password);
+        try
+        {
+            var status = await Api.GetAuthStatusAsync();
+            if (status.Authenticated)
+            {
+                Nav.NavigateTo("/");
+            }
+            else
+            {
+                Session.Logout();
+                _error = "Login failed - check your username and password.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Session.Logout();
+            _error = $"Login failed: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

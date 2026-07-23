@@ -32,6 +32,19 @@ body {
     margin-left: 0.4rem;
 }
 
+.auth-status {
+    color: #cfe0f2;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.nav-button {
+    color: #cfe0f2 !important;
+    text-decoration: underline !important;
+}
+
 .top-nav a:hover {
     text-decoration: underline;
 }

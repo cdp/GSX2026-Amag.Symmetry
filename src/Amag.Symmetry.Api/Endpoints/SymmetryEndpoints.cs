@@ -1,5 +1,6 @@
 using Amag.Symmetry.Client;
 using Amag.Symmetry.Client.Generated;
+using Microsoft.Extensions.Options;
 
 namespace Amag.Symmetry.Api.Endpoints;
 
@@ -18,12 +19,22 @@ public static class SymmetryEndpoints
 
     private static void MapHealth(WebApplication app)
     {
-        app.MapGet("/api/health/auth", async (ISymmetryAuthClient auth) =>
+        app.MapGet("/api/health/auth", async (ISymmetryAuthClient auth, ISymmetryCredentialsProvider credentials) =>
         {
             var ok = await auth.LoginAsync();
-            return Results.Ok(new { authenticated = ok });
+            var (username, _) = credentials.GetCredentials();
+            return Results.Ok(new { authenticated = ok, username });
         })
         .WithName("CheckAuth");
+
+        // Checks the configured default (env var / user-secrets) credentials specifically -
+        // NOT whatever a per-request header might override, so the Web UI can tell whether
+        // login is required or a service-account fallback exists.
+        app.MapGet("/api/health/has-default-credentials", (IOptions<SymmetryClientOptions> options) =>
+        {
+            return Results.Ok(new { hasDefaultCredentials = !string.IsNullOrEmpty(options.Value.Username) });
+        })
+        .WithName("HasDefaultCredentials");
     }
 
     private static void MapDevices(WebApplication app)

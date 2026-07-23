@@ -1,6 +1,8 @@
 @inherits LayoutComponentBase
+@implements IDisposable
 @inject SymmetryApiClient Api
 @inject CompanyFilterState CompanyFilter
+@inject AuthSessionState Session
 
 <div class="page">
     <nav class="top-nav">
@@ -21,6 +23,20 @@
                 }
             </select>
         </span>
+        <span class="auth-status">
+            @if (_currentUsername is { Length: > 0 })
+            {
+                <span>Using: @_currentUsername@(Session.IsLoggedIn ? "" : " (default)")</span>
+            }
+            @if (Session.IsLoggedIn)
+            {
+                <button type="button" class="link-button nav-button" @onclick="LogoutAsync">Logout</button>
+            }
+            else
+            {
+                <a href="/login">Login</a>
+            }
+        </span>
     </nav>
     <main>
         @Body
@@ -36,15 +52,45 @@
 @code {
     private Dictionary<int, string> _companies = [];
     private string _selectedCompanyId = "";
+    private string? _currentUsername;
 
     protected override async Task OnInitializedAsync()
     {
         _companies = await Api.GetCompanyNamesAsync();
         _selectedCompanyId = CompanyFilter.SelectedCompanyId?.ToString() ?? "";
+        Session.Changed += OnSessionChanged;
+        await RefreshUsernameAsync();
     }
+
+    private async Task RefreshUsernameAsync()
+    {
+        try
+        {
+            var status = await Api.GetAuthStatusAsync();
+            _currentUsername = status.Username;
+        }
+        catch
+        {
+            _currentUsername = null;
+        }
+    }
+
+    private void OnSessionChanged() => _ = InvokeAsync(async () =>
+    {
+        await RefreshUsernameAsync();
+        StateHasChanged();
+    });
 
     private void ApplySelection()
     {
         CompanyFilter.SetCompany(int.TryParse(_selectedCompanyId, out var id) ? id : null);
     }
+
+    private async Task LogoutAsync()
+    {
+        Session.Logout();
+        await RefreshUsernameAsync();
+    }
+
+    public void Dispose() => Session.Changed -= OnSessionChanged;
 }

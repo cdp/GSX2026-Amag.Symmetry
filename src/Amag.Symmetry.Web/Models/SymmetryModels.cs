@@ -59,3 +59,7 @@ public record ActivitySearchRequest(
 public record CardHolderSearchRequest(string SearchMethod, string[] Arguments, bool IncludeCardData, bool UsePagination, int PageSize);
 
 public record VerifyLicenseRequest(string License);
+
+public record AuthStatusDto(bool Authenticated, string Username);
+
+public record HasDefaultCredentialsDto(bool HasDefaultCredentials);

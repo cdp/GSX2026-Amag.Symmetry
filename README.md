@@ -24,6 +24,10 @@ src/
                            cardholders (search, card info, last-reader/antipassback lookups),
                            system info. A company filter in the nav bar (CompanyFilterState,
                            scoped per circuit) can limit any page to one company or show all.
+                           A /login page lets a user log in with their own AMAG account
+                           (held in memory for that browser session only, never persisted) -
+                           the nav bar shows which username is currently in effect. Without
+                           logging in, calls use the API's configured default credentials, if any.
                            No Phase 3 mutating actions exposed here yet.
 tests/
   Amag.Symmetry.Client.Tests/   Unit tests for the facade + operation runner (mocked channel,
@@ -37,6 +41,8 @@ docs/
 Interfaces return the **generated SOAP DTOs directly** (e.g. `XML_Device[]`) rather than duplicating them by hand - these are plain data-contract POCOs, not WCF machinery, so this avoids pointless duplication while keeping actual `System.ServiceModel` types out of consumer code (the API project never references `System.ServiceModel` itself).
 
 Read-only and mutating operations are split into **separate interfaces** (`ISymmetryDeviceClient` vs. `ISymmetryDeviceCommandClient`, etc.) so the read-only/state-changing boundary is structural, not just convention.
+
+Credentials are resolved per-call via `ISymmetryCredentialsProvider`, not fixed once at startup — the default implementation just reads `SymmetryClientOptions` (unchanged behavior for the Spike and any host that doesn't need more). `Amag.Symmetry.Api` registers its own implementation that reads per-request `X-Amag-Username`/`X-Amag-Password` headers (Base64-encoded) when the Web UI's logged-in user sent them, falling back to the configured default otherwise. This is what lets multiple people use the Web UI at once, each under their own AMAG account, with no shared/static credential state anywhere in the stack.
 
 ## Setup
 
