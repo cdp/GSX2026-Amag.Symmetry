@@ -1,19 +1,27 @@
 using Amag.Symmetry.Client.Generated;
+using Microsoft.Extensions.Options;
 
 namespace Amag.Symmetry.Client.Internal;
 
-internal static class SymmetryClientFactory
+internal sealed class SymmetryClientFactory : ISymmetryChannelFactory
 {
-    public static SMSXMLWebServiceClient Create(SymmetryClientOptions options)
+    private readonly SymmetryClientOptions _options;
+
+    public SymmetryClientFactory(IOptions<SymmetryClientOptions> options)
     {
-        var client = string.IsNullOrWhiteSpace(options.EndpointUrl)
+        _options = options.Value;
+    }
+
+    public ISymmetryChannel Create()
+    {
+        var client = string.IsNullOrWhiteSpace(_options.EndpointUrl)
             ? new SMSXMLWebServiceClient()
             : new SMSXMLWebServiceClient(
                 SMSXMLWebServiceClient.EndpointConfiguration.WSHttpBinding_ISMSXMLWebService,
-                options.EndpointUrl);
+                _options.EndpointUrl);
 
-        client.ClientCredentials.UserName.UserName = options.Username;
-        client.ClientCredentials.UserName.Password = options.Password;
+        client.ClientCredentials.UserName.UserName = _options.Username;
+        client.ClientCredentials.UserName.Password = _options.Password;
         return client;
     }
 }

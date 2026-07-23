@@ -55,4 +55,10 @@ internal sealed class SymmetrySystemInfoClient : ISymmetrySystemInfoClient
 
     public Task VerifyLicenseAsync(XML_VerifyLicense request) =>
         _runner.RunAsync(c => c.G4TVerifyLicenseAsync(request));
+
+    public Task<XML_DeviceAlarmDef[]> GetDeviceAlarmsAsync(XML_DeviceRequest[] requests) =>
+        _runner.RunAsync(c => c.G4TGetDeviceAlarmsAsync(requests));
+
+    public Task<XML_AlarmActivityCategory[]> GetAlarmActivityCategoryAsync() =>
+        _runner.RunAsync(c => c.G4TGetAlarmActivityCategoryAsync());
 }

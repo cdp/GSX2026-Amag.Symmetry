@@ -11,6 +11,7 @@ public static class ServiceCollectionExtensions
         Action<SymmetryClientOptions> configure)
     {
         services.Configure(configure);
+        services.AddSingleton<ISymmetryChannelFactory, SymmetryClientFactory>();
         services.AddSingleton<SymmetryOperationRunner>();
         services.AddTransient<ISymmetryAuthClient, SymmetryAuthClient>();
         services.AddTransient<ISymmetryDeviceClient, SymmetryDeviceClient>();

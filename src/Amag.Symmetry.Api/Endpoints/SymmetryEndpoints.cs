@@ -58,6 +58,16 @@ public static class SymmetryEndpoints
             return Results.Ok(result);
         })
         .WithName("GetDoorStatus");
+
+        app.MapGet("/api/devices/{deviceId:int}/alarm-definitions", async (int deviceId, enDeviceTypes? deviceType, ISymmetrySystemInfoClient systemInfo) =>
+        {
+            var result = await systemInfo.GetDeviceAlarmsAsync(new[]
+            {
+                new XML_DeviceRequest { DeviceID = deviceId, DeviceType = deviceType ?? enDeviceTypes.READER_DEVICE },
+            });
+            return Results.Ok(result);
+        })
+        .WithName("GetDeviceAlarmDefinitions");
     }
 
     private static void MapCardHolders(WebApplication app)
@@ -143,6 +153,7 @@ public static class SymmetryEndpoints
             var deviceTypes = await systemInfo.GetDeviceTypesAsync();
             var adminTypes = await systemInfo.GetAdminTypesAsync();
             var commandTypes = await systemInfo.GetCommandTypesAsync();
+            var alarmActivityCategories = await systemInfo.GetAlarmActivityCategoryAsync();
 
             return Results.Ok(new
             {
@@ -155,6 +166,7 @@ public static class SymmetryEndpoints
                 deviceTypes,
                 adminTypes,
                 commandTypes,
+                alarmActivityCategories,
             });
         })
         .WithName("GetSystemInfo");

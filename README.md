@@ -1,0 +1,72 @@
+# Amag.Symmetry
+
+A modern .NET 8 integration with an AMAG Symmetry access-control system's XML Open Integration Module (a SOAP/WCF web service, `smsXMLWebService`), wrapped in a REST API.
+
+Built from `9600-0469 XML Open Integration Module Installation and User Guide, Issue 9.5.3v1.pdf` and the live WSDL at the target server's `/smsXMLWebService/SMSXMLWebService.svc?wsdl` endpoint.
+
+**This talks to a live production access-control system.** See [docs/ROADMAP.md](docs/ROADMAP.md) for phase status and [docs/live-verification-checklist.md](docs/live-verification-checklist.md) for which SOAP methods are safe to call and which require explicit sign-off before live use.
+
+## Architecture
+
+```
+src/
+  Amag.Symmetry.Client/   SOAP client library - generated WCF proxy (Generated/) wrapped in
+                           interfaces grouped by method category (auth, devices, cardholders,
+                           alarms/activity, system info, and Phase 3's mutating groups).
+  Amag.Symmetry.Api/      ASP.NET Core minimal API exposing the facade as REST endpoints,
+                           with SOAP faults mapped to ProblemDetails HTTP responses.
+  Amag.Symmetry.Spike/    Throwaway console app that proved SOAP connectivity on .NET 8
+                           before the real library was built. Kept as a standalone smoke test.
+tests/
+  Amag.Symmetry.Client.Tests/   Unit tests for the facade + operation runner (mocked channel,
+                                 no network calls).
+  Amag.Symmetry.Api.Tests/      Unit tests for the fault -> HTTP status mapping.
+docs/
+  ROADMAP.md                    Phase-by-phase status log - update after every phase.
+  live-verification-checklist.md  Per-SOAP-method live-test record (safe-anytime vs. requires sign-off).
+```
+
+Interfaces return the **generated SOAP DTOs directly** (e.g. `XML_Device[]`) rather than duplicating them by hand - these are plain data-contract POCOs, not WCF machinery, so this avoids pointless duplication while keeping actual `System.ServiceModel` types out of consumer code (the API project never references `System.ServiceModel` itself).
+
+Read-only and mutating operations are split into **separate interfaces** (`ISymmetryDeviceClient` vs. `ISymmetryDeviceCommandClient`, etc.) so the read-only/state-changing boundary is structural, not just convention.
+
+## Setup
+
+### 1. Regenerate the SOAP client (only needed if the WSDL changes)
+
+```powershell
+dotnet tool install -g dotnet-svcutil   # once
+cd src/Amag.Symmetry.Client/Generated
+dotnet-svcutil "https://<server>/smsXMLWebService/SMSXMLWebService.svc?wsdl" --outputFile ServiceReference/SymmetryClient.cs -n "*,Amag.Symmetry.Client.Generated"
+```
+
+### 2. Credentials
+
+Never hardcoded, never in `appsettings.json`. Two places need them independently:
+
+**`Amag.Symmetry.Spike`** (env vars, per-session):
+```powershell
+$env:AMAG_USERNAME = "..."
+$env:AMAG_PASSWORD = "..."
+dotnet run --project src/Amag.Symmetry.Spike
+```
+
+**`Amag.Symmetry.Api`** (user-secrets, persists across runs):
+```powershell
+cd src/Amag.Symmetry.Api
+dotnet user-secrets set "Amag:Symmetry:Username" "..."
+dotnet user-secrets set "Amag:Symmetry:Password" "..."
+```
+
+### 3. Run
+
+```powershell
+dotnet build
+dotnet test
+dotnet run --project src/Amag.Symmetry.Api   # http://localhost:5096, Swagger at /swagger in dev
+```
+
+## Safety rails
+
+- Mutating REST endpoints (Phase 3 - device commands, alarm clear/add, cardholder import, access-code/group edits) require an explicit `confirm=true` query parameter; omitting it returns `428 Precondition Required` describing what the call would do instead of executing it.
+- Live-testing any individual mutating SOAP method against the production server requires the user's explicit per-method sign-off - see the checklist doc. Lowest-physical-risk methods (alarm clear, cardholder import) go first; device/door commands (which physically unlock doors) go last and get tested against a door the user controls and can observe.

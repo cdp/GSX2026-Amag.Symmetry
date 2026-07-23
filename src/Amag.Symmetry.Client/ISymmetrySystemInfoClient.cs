@@ -34,4 +34,8 @@ public interface ISymmetrySystemInfoClient
     Task<XML_ImportDataCardHolderStatusDocument> GetImportCardHolderDataStatusAsync(XML_ImportDataCardHolderStatusDocument request);
 
     Task VerifyLicenseAsync(XML_VerifyLicense request);
+
+    Task<XML_DeviceAlarmDef[]> GetDeviceAlarmsAsync(XML_DeviceRequest[] requests);
+
+    Task<XML_AlarmActivityCategory[]> GetAlarmActivityCategoryAsync();
 }
