@@ -1,0 +1,6 @@
+@Amag.Symmetry.Api_HostAddress = http://localhost:5096
+
+GET {{Amag.Symmetry.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
