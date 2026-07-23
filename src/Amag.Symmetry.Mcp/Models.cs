@@ -1,0 +1,57 @@
+namespace Amag.Symmetry.Mcp;
+
+public record AuthStatusDto(bool Authenticated, string Username);
+
+public record DeviceDto(int DeviceID, string DeviceDescription, string DeviceType, int CompanyID);
+
+public record StatusItemDto(string StatusCode, string StatusDescription, int StatusID);
+
+public record DeviceStatusDto(int DeviceID, string DeviceDescription, string DeviceType, StatusItemDto[] Status);
+
+public record WhoDto(string FirstName, string LastName);
+
+public record AlarmDto(
+    int AlarmID,
+    string What,
+    string Where,
+    string Company,
+    int CompanyID,
+    string When,
+    int Priority,
+    string AlarmStatus,
+    WhoDto? Who);
+
+public record ActivityDto(
+    int CardHolderID,
+    string Company,
+    int CompanyID,
+    string Where,
+    string TxnConditionName,
+    int Priority,
+    string When,
+    WhoDto? Who);
+
+public record CardInfoDto(string CardNumberString, bool Active, string ActiveDate, string ExpiryDate);
+
+public record CardHolderDto(int CardHolderID, string FirstName, string LastName, int CompanyID, string EmployeeReference, CardInfoDto[] CardInfo);
+
+public record LastReaderDto(int ReaderID, string ReaderDescription, string DateTimeOfTxn);
+
+public record AntiPassbackZoneDto(int ReaderID, string ReaderDescription, int AntiPassbackZone);
+
+public record VersionDto(string What, string MajorVersion, string MinorVersion, string ReleaseVersion, string BuildLevel, string OS);
+
+public record SystemParametersDto(string SystemStartDate, string SystemEndDate, string CurrentDateAndTime);
+
+public record CompanyDto(int CompanyID, string CompanyDescription);
+
+public record SystemInfoDto(VersionDto[] Versions, SystemParametersDto Parameters, CompanyDto[] Companies);
+
+public record ActivitySearchRequest(
+    string ActivitySearchMethod,
+    DateTime SearchActivityFromDateTime,
+    DateTime SearchActivityToDateTime,
+    bool UsePagination,
+    int PageSize);
+
+public record CardHolderSearchRequest(string SearchMethod, string[] Arguments, bool IncludeCardData, bool UsePagination, int PageSize);

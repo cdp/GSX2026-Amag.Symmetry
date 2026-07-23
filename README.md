@@ -29,6 +29,11 @@ src/
                            the nav bar shows which username is currently in effect. Without
                            logging in, calls use the API's configured default credentials, if any.
                            No Phase 3 mutating actions exposed here yet.
+  Amag.Symmetry.Mcp/      MCP (Model Context Protocol) server - lets an LLM (e.g. Claude Code/
+                           Desktop) answer natural-language questions against the live system.
+                           Calls the REST API over plain HttpClient, same pattern as
+                           Amag.Symmetry.Web. Read-only only - no Phase 3 mutating action is
+                           exposed as a tool. See "MCP server" below for setup.
 tests/
   Amag.Symmetry.Client.Tests/   Unit tests for the facade + operation runner (mocked channel,
                                  no network calls).
@@ -38,7 +43,7 @@ docs/
   live-verification-checklist.md  Per-SOAP-method live-test record (safe-anytime vs. requires sign-off).
 ```
 
-Interfaces return the **generated SOAP DTOs directly** (e.g. `XML_Device[]`) rather than duplicating them by hand - these are plain data-contract POCOs, not WCF machinery, so this avoids pointless duplication while keeping actual `System.ServiceModel` types out of consumer code (the API project never references `System.ServiceModel` itself).
+Interfaces return the **generated SOAP DTOs** (DTO = data transfer object, a plain class that just holds data, with no behavior) **directly** (e.g. `XML_Device[]`) rather than duplicating them by hand - these are plain data-contract POCOs, not WCF machinery, so this avoids pointless duplication while keeping actual `System.ServiceModel` types out of consumer code (the API project never references `System.ServiceModel` itself).
 
 Read-only and mutating operations are split into **separate interfaces** (`ISymmetryDeviceClient` vs. `ISymmetryDeviceCommandClient`, etc.) so the read-only/state-changing boundary is structural, not just convention.
 
@@ -80,6 +85,30 @@ dotnet test
 dotnet run --project src/Amag.Symmetry.Api   # http://localhost:5096, Swagger at /swagger in dev
 dotnet run --project src/Amag.Symmetry.Web   # http://localhost:5199 - needs the API running; base URL configured via SymmetryApi:BaseUrl in appsettings.json
 ```
+
+## MCP server
+
+`Amag.Symmetry.Mcp` exposes 10 read-only tools (device status, alarms, activity search, cardholder lookups, system info) over stdio, using the official `ModelContextProtocol` C# SDK. It calls `Amag.Symmetry.Api` over HTTP, so **the API must already be running** (`dotnet run --project src/Amag.Symmetry.Api`).
+
+To use it from Claude Code or Claude Desktop, add it to that app's MCP server config:
+
+```json
+{
+  "mcpServers": {
+    "amag-symmetry": {
+      "command": "dotnet",
+      "args": ["run", "--project", "C:\\Users\\cdp\\source\\repos\\Amag.Symmetry\\src\\Amag.Symmetry.Mcp"],
+      "env": { "AMAG_API_BASE_URL": "http://localhost:5096" }
+    }
+  }
+}
+```
+
+Restart Claude Code/Desktop after adding this for the tools to appear.
+
+Credentials work like the Web UI's login, adapted for a single-process server: if `AMAG_MCP_USERNAME`/`AMAG_MCP_PASSWORD` are set in the `env` block above, they're forwarded as the same headers a logged-in Web UI session sends. Left unset, calls use the API's configured default credentials, if any.
+
+Tool errors surface the real reason from the API (e.g. an AMAG precondition like "Show Door Status On Graphics preference must be set") rather than a generic message — tool code must throw `ModelContextProtocol.McpException` for this to work; other exception types are deliberately reduced to a generic message by the SDK to avoid leaking internal details.
 
 ## Safety rails
 

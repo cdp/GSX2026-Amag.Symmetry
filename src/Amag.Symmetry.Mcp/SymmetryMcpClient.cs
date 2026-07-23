@@ -1,0 +1,123 @@
+using System.Net.Http.Json;
+using System.Text;
+using ModelContextProtocol;
+
+namespace Amag.Symmetry.Mcp;
+
+/// <summary>
+/// Thin wrapper over the Amag.Symmetry.Api REST surface, read-only only by design (v1 of the
+/// MCP server does not expose any Phase 3 mutating endpoint). If AMAG_MCP_USERNAME/
+/// AMAG_MCP_PASSWORD env vars are set, forwards them as the same Base64-encoded
+/// X-Amag-Username/X-Amag-Password headers the Web UI's login uses; otherwise the API's own
+/// configured default credentials apply, exactly like an anonymous (not-logged-in) Web UI session.
+/// </summary>
+public sealed class SymmetryMcpClient
+{
+    private readonly HttpClient _http;
+
+    public SymmetryMcpClient(HttpClient http)
+    {
+        _http = http;
+
+        var username = Environment.GetEnvironmentVariable("AMAG_MCP_USERNAME");
+        var password = Environment.GetEnvironmentVariable("AMAG_MCP_PASSWORD");
+        if (!string.IsNullOrEmpty(username))
+        {
+            _http.DefaultRequestHeaders.Add("X-Amag-Username", Convert.ToBase64String(Encoding.UTF8.GetBytes(username)));
+            _http.DefaultRequestHeaders.Add("X-Amag-Password", Convert.ToBase64String(Encoding.UTF8.GetBytes(password ?? string.Empty)));
+        }
+    }
+
+    public async Task<AuthStatusDto> CheckAuthAsync()
+    {
+        return await GetAsync<AuthStatusDto>("/api/health/auth") ?? new AuthStatusDto(false, "");
+    }
+
+    public async Task<DeviceDto[]> GetDevicesAsync(string? deviceType)
+    {
+        var url = deviceType is null ? "/api/devices" : $"/api/devices?deviceType={deviceType}";
+        return await GetAsync<DeviceDto[]>(url) ?? [];
+    }
+
+    public async Task<DeviceStatusDto[]> GetDeviceStatusAsync(int deviceId, string? deviceType)
+    {
+        var url = deviceType is null
+            ? $"/api/devices/{deviceId}/status"
+            : $"/api/devices/{deviceId}/status?deviceType={deviceType}";
+        return await GetAsync<DeviceStatusDto[]>(url) ?? [];
+    }
+
+    public async Task<DeviceStatusDto[]> GetDoorStatusAsync(int doorId)
+    {
+        return await GetAsync<DeviceStatusDto[]>($"/api/doors/{doorId}/status") ?? [];
+    }
+
+    public async Task<AlarmDto[]> GetOutstandingAlarmsAsync()
+    {
+        return await GetAsync<AlarmDto[]>("/api/alarms/outstanding") ?? [];
+    }
+
+    public async Task<ActivityDto[]> SearchActivityAsync(DateTime from, DateTime to, int pageSize = 50)
+    {
+        var body = new ActivitySearchRequest("SearchfromDate", from, to, true, pageSize);
+        return await PostAsync<ActivityDto[]>("/api/activity/search", body) ?? [];
+    }
+
+    public async Task<CardHolderDto[]> SearchCardHoldersAsync(string searchMethod, string? argument, int pageSize = 50)
+    {
+        var body = new CardHolderSearchRequest(searchMethod, argument is null ? [] : [argument], IncludeCardData: true, UsePagination: true, PageSize: pageSize);
+        return await PostAsync<CardHolderDto[]>("/api/cardholders/search", body) ?? [];
+    }
+
+    public async Task<LastReaderDto?> GetLastReaderUsedForCardHolderAsync(int cardHolderId)
+    {
+        return await GetAsync<LastReaderDto>($"/api/cardholders/{cardHolderId}/last-reader");
+    }
+
+    public async Task<AntiPassbackZoneDto?> GetCurrentAntiPassbackZoneAsync(int cardHolderId)
+    {
+        return await GetAsync<AntiPassbackZoneDto>($"/api/cardholders/{cardHolderId}/antipassback-zone/current");
+    }
+
+    public async Task<SystemInfoDto?> GetSystemInfoAsync()
+    {
+        return await GetAsync<SystemInfoDto>("/api/system/info");
+    }
+
+    private async Task<T?> GetAsync<T>(string url)
+    {
+        using var response = await _http.GetAsync(url);
+        await EnsureSuccessOrThrowAsync(response);
+        return await response.Content.ReadFromJsonAsync<T>();
+    }
+
+    private async Task<T?> PostAsync<T>(string url, object body)
+    {
+        using var response = await _http.PostAsJsonAsync(url, body);
+        await EnsureSuccessOrThrowAsync(response);
+        return await response.Content.ReadFromJsonAsync<T>();
+    }
+
+    private static async Task EnsureSuccessOrThrowAsync(HttpResponseMessage response)
+    {
+        if (response.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        string detail;
+        try
+        {
+            var problem = await response.Content.ReadFromJsonAsync<ProblemDetailsDto>();
+            detail = problem?.Detail ?? problem?.Title ?? $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}";
+        }
+        catch
+        {
+            detail = $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}";
+        }
+
+        throw new McpException($"Symmetry API error: {detail}");
+    }
+
+    private sealed record ProblemDetailsDto(string? Title, string? Detail);
+}
