@@ -1,5 +1,7 @@
-using System.ServiceModel;
+using Amag.Symmetry.Client;
 using Amag.Symmetry.Client.Generated;
+using Microsoft.Extensions.DependencyInjection;
+using System.ServiceModel;
 
 var username = Environment.GetEnvironmentVariable("AMAG_USERNAME");
 var password = Environment.GetEnvironmentVariable("AMAG_PASSWORD");
@@ -10,38 +12,48 @@ if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
     return 1;
 }
 
-var client = new SMSXMLWebServiceClient();
-client.ClientCredentials.UserName.UserName = username;
-client.ClientCredentials.UserName.Password = password;
+var services = new ServiceCollection();
+services.AddAmagSymmetryClient(options =>
+{
+    options.Username = username;
+    options.Password = password;
+});
+await using var provider = services.BuildServiceProvider();
+
+var auth = provider.GetRequiredService<ISymmetryAuthClient>();
+var devices = provider.GetRequiredService<ISymmetryDeviceClient>();
+var systemInfo = provider.GetRequiredService<ISymmetrySystemInfoClient>();
 
 try
 {
-    Console.WriteLine("Calling G4TLogin...");
-    var loginResult = await client.G4TLoginAsync();
-    Console.WriteLine($"G4TLogin succeeded: {loginResult}");
+    Console.WriteLine("Calling ISymmetryAuthClient.LoginAsync...");
+    var loginResult = await auth.LoginAsync();
+    Console.WriteLine($"Login succeeded: {loginResult}");
 
-    Console.WriteLine("Calling G4TGetDevices (READER_DEVICE)...");
-    var deviceRequest = new XML_DeviceRequest { DeviceType = enDeviceTypes.READER_DEVICE };
-    var devices = await client.G4TGetDevicesAsync(deviceRequest);
+    Console.WriteLine("Calling ISymmetrySystemInfoClient.GetVersionInformationAsync...");
+    var versions = await systemInfo.GetVersionInformationAsync();
+    foreach (var v in versions)
+    {
+        Console.WriteLine($"  {v.What}: {v.MajorVersion}.{v.MinorVersion}.{v.ReleaseVersion} (build {v.BuildLevel})");
+    }
 
-    Console.WriteLine($"Received {devices.Length} reader device(s):");
-    foreach (var device in devices)
+    Console.WriteLine("Calling ISymmetryDeviceClient.GetDevicesAsync (READER_DEVICE)...");
+    var deviceList = await devices.GetDevicesAsync(new XML_DeviceRequest { DeviceType = enDeviceTypes.READER_DEVICE });
+    Console.WriteLine($"Received {deviceList.Length} reader device(s). First 5:");
+    foreach (var device in deviceList.Take(5))
     {
         Console.WriteLine($"  {device.DeviceDescription} - {device.DeviceType} - {device.DeviceID}");
     }
 
-    await client.CloseAsync();
     return 0;
 }
 catch (FaultException fe)
 {
     Console.Error.WriteLine($"SOAP fault: {fe.Message}");
-    client.Abort();
     return 2;
 }
 catch (CommunicationException ce)
 {
     Console.Error.WriteLine($"Communication error: {ce}");
-    client.Abort();
     return 3;
 }
