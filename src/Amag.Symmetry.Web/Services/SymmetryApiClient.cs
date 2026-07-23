@@ -48,5 +48,11 @@ public sealed class SymmetryApiClient
         return await _http.GetFromJsonAsync<SystemInfoDto>("/api/system/info");
     }
 
+    public async Task<Dictionary<int, string>> GetCompanyNamesAsync()
+    {
+        var info = await GetSystemInfoAsync();
+        return info?.Companies.ToDictionary(c => c.CompanyID, c => c.CompanyDescription) ?? [];
+    }
+
     private sealed record AuthResult(bool Authenticated);
 }

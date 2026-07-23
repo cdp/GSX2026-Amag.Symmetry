@@ -22,4 +22,6 @@ public record VersionDto(string What, string MajorVersion, string MinorVersion, 
 
 public record SystemParametersDto(string SystemStartDate, string SystemEndDate, string CurrentDateAndTime);
 
-public record SystemInfoDto(VersionDto[] Versions, SystemParametersDto Parameters);
+public record CompanyDto(int CompanyID, string CompanyDescription);
+
+public record SystemInfoDto(VersionDto[] Versions, SystemParametersDto Parameters, CompanyDto[] Companies);

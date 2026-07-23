@@ -13,7 +13,7 @@
             <option value="READER_DEVICE">Reader</option>
             <option value="DOOR_DEVICE">Door</option>
             <option value="CAMERA_DEVICE">Camera</option>
-            <option value="MONITOR_DEVICE">Monitor point</option>
+            <option value="MONITORPOINT_DEVICE">Monitor point</option>
         </select>
     </label>
 </div>
@@ -39,8 +39,8 @@ else
                 <tr>
                     <td>@device.DeviceID</td>
                     <td>@device.DeviceDescription</td>
-                    <td>@device.CompanyID</td>
-                    <td><a href="#" @onclick="() => ShowStatusAsync(device.DeviceID)" @onclick:preventDefault>Status</a></td>
+                    <td>@CompanyName(device.CompanyID)</td>
+                    <td><button type="button" class="link-button" @onclick="() => ShowStatusAsync(device.DeviceID)">Status</button></td>
                 </tr>
                 @if (_selectedDeviceId == device.DeviceID)
                 {
@@ -80,12 +80,21 @@ else
     private bool _loading = true;
     private string? _error;
 
+    private Dictionary<int, string> _companyNames = [];
+
     private int? _selectedDeviceId;
     private DeviceStatusDto[] _selectedStatus = [];
     private bool _statusLoading;
     private string? _statusError;
 
-    protected override Task OnInitializedAsync() => LoadDevicesAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _companyNames = await Api.GetCompanyNamesAsync();
+        await LoadDevicesAsync();
+    }
+
+    private string CompanyName(int companyId) =>
+        _companyNames.TryGetValue(companyId, out var name) ? $"{name} ({companyId})" : companyId.ToString();
 
     private async Task LoadDevicesAsync()
     {
