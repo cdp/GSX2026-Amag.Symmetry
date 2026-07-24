@@ -49,7 +49,7 @@ One row per SOAP method exposed by `smsXMLWebService` (45 total, confirmed direc
 | G4TRename | AccessMgmt | **Mutating** | `PUT /api/devices/{id}/rename?confirm=true` | not yet verified | requires sign-off |
 | G4TSetCardHoldersAntipassbackZone | AccessMgmt | **Mutating** | `PUT /api/cardholders/{id}/antipassback-zone?confirm=true` | not yet verified | requires sign-off |
 | G4TSetCardHoldersAntipassbackToNeutral | AccessMgmt | **Mutating** | `POST /api/cardholders/{id}/antipassback-zone/reset?confirm=true` | not yet verified | requires sign-off |
-| G4TSendDeviceCommand | DeviceCommand | **Mutating — highest risk** | `POST /api/devices/commands?confirm=true` | not yet verified | physically controls devices; test last, against a device the user controls and can observe |
+| G4TSendDeviceCommand | DeviceCommand | **Mutating — highest risk** | `POST /api/devices/commands?confirm=true` | 2026-07-23 — see incident note below | **Caused a live production incident on first test.** Do not re-test without AMAG support consulted first. |
 | G4TSendPCDoorControlAccessCommand | DeviceCommand | **Mutating — highest risk** | `POST /api/doors/access-command?confirm=true` | not yet verified | physically unlocks doors; test last, against a door the user controls and can observe |
 
 ## All read-only methods now have REST endpoints and are live-verified
@@ -60,3 +60,14 @@ As of 2026-07-23, every one of the 31 read-only SOAP methods has a REST endpoint
 
 - `GetDoorStatus`'s server-side precondition ("Show Door Status On Graphics" must be enabled in Symmetry) is a Symmetry admin setting unrelated to this codebase — the Web UI's Devices page surfaces the fault message as-is when a door's status is requested.
 - Update this table's "Last verified" / "Result" columns whenever a method is actually exercised against the live server — don't guess or backfill without an actual test run.
+
+## Incident: 2026-07-23, G4TSendDeviceCommand caused a live "Client/Server Offline" outage
+
+First live test of any Phase 3 mutating method, done carefully per the sign-off process: user chose a specific door (15821 Ventura - Gym Door, deviceID 331) they could personally observe, confirmed the exact command via the read-only `GetCommands` call first (`Grant Access`, commandCode 18273, the safer of the two candidate commands since it's a momentary/auto-relocking simulated badge read rather than an indefinite override), and gave explicit real-time go-ahead before each send.
+
+- **First call** (`POST /api/devices/commands?confirm=true` with `Grant Access` against device 331): returned `200 OK`. User did not observe a visible/audible effect at the door. Client/server status was normal at this point.
+- **Second call** (identical request, resent to give the user another chance to observe): also returned `200 OK`, but this time the user's monitoring showed `Client/Server Offline` immediately after, and it did not self-recover.
+- **Root cause, identified by the user directly in SQL Server**: the XML integration module's handling of this call left a process/session hung and blocking in the underlying SQL Server database. This is what actually manifested as `Client/Server Offline` server-wide (not just for this one door) — killing the stuck SQL process resolved it and the connection came back online. This points to a real fragility in AMAG's own XML Open Integration Module (or this specific installation's database), not a bug in this codebase — the request sent was well-formed and matched the device's own advertised command exactly.
+- Restarting `Amag.Symmetry.Api` (our own process) did not by itself fix the outage — the fix was clearing the stuck SQL process directly. The API restart was done in parallel as a reasonable precaution (release any session our process itself might have been holding) but wasn't confirmed to be the actual fix.
+
+**Consequence for future testing**: `G4TSendDeviceCommand` should not be re-tested again without first involving AMAG support to understand why a single well-formed command call left a hung process in their database — this is a system-reliability question, not something resolvable by changing request parameters or retry logic on our end. Treat `G4TSendPCDoorControlAccessCommand` (the only other DeviceCommand-category mutating method, also untested) with the same elevated caution until this is understood, since it goes through a similar code path server-side.
