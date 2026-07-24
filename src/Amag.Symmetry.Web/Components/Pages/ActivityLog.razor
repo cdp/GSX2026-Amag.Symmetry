@@ -30,19 +30,19 @@ else if (_searched)
         @FilteredActivities.Length result(s).
         @if (TimeZoneLabel is not null)
         {
-            <text> </text><span>(times shown in @TimeZoneLabel)</span>
+            <text>&nbsp;</text><span>(times shown in @TimeZoneLabel)</span>
         }
         @if (_truncated)
         {
-            <text> </text><span class="status-error">Stopped at the safety limit (@MaxPages pages) - there may be more results than shown; narrow the date range for a complete picture.</span>
+            <text>&nbsp;</text><span class="status-error">Stopped at the safety limit (@MaxPages pages) - there may be more results than shown; narrow the date range for a complete picture.</span>
         }
         @if (_loadingTenants)
         {
-            <text> </text><em>Loading tenant info...</em>
+            <text>&nbsp;</text><em>Loading tenant info...</em>
         }
         @if (!_loadingTenants && FilteredActivities.Length > 0)
         {
-            <text> </text><button type="button" class="link-button" @onclick="ExportToExcelAsync" disabled="@_exporting">@(_exporting ? "Exporting..." : "Export to Excel")</button>
+            <text>&nbsp;</text><button type="button" class="link-button" @onclick="ExportToExcelAsync" disabled="@_exporting">@(_exporting ? "Exporting..." : "Export to Excel")</button>
         }
     </p>
     @if (_exportError is not null)
