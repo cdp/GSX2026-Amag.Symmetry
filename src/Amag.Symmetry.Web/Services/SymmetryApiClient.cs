@@ -104,6 +104,62 @@ public sealed class SymmetryApiClient
         return await response.Content.ReadFromJsonAsync<ActivityDto[]>() ?? [];
     }
 
+    // The plain search above silently caps at pageSize (previously always 50) with no way to get
+    // more - live testing found a 30-second window alone can return 24 system-wide records, so a
+    // single day easily exceeds any reasonable fixed cap and specific buildings' activity can be
+    // missing entirely. This uses the /document endpoint's real bookmark pagination (verified live
+    // 2026-07-24: page 2's first record picks up exactly where page 1 ended) to fetch everything,
+    // with a safety cap on page count so a mistakenly huge date range can't run away - Truncated is
+    // reported honestly rather than silently dropping data past the cap.
+    public async Task<(ActivityDto[] Activities, bool Truncated)> SearchActivityAllPagesAsync(DateTime from, DateTime to, int pageSize = 200, int maxPages = 50)
+    {
+        SyncAuthHeaders();
+        var all = new List<ActivityDto>();
+        string? bookmark = null;
+        var truncated = false;
+
+        for (var page = 0; page < maxPages; page++)
+        {
+            var body = new ActivitySearchRequest("SearchfromDate", from, to, true, pageSize, bookmark);
+            var response = await _http.PostAsJsonAsync("/api/activity/search/document", body);
+            response.EnsureSuccessStatusCode();
+            var doc = await response.Content.ReadFromJsonAsync<ActivityDocumentDto>();
+            if (doc is null || doc.Activities.Length == 0)
+            {
+                break;
+            }
+
+            all.AddRange(doc.Activities);
+
+            if (doc.Activities.Length < pageSize)
+            {
+                break;
+            }
+
+            bookmark = doc.Bookmark;
+            if (page == maxPages - 1)
+            {
+                truncated = true;
+            }
+        }
+
+        return (all.ToArray(), truncated);
+    }
+
+    // SEARCH_BY_LF_CARDHOLDER takes the numeric CardHolderID directly (verified live 2026-07-24 -
+    // unlike SEARCH_BY_LF_READER/READERGROUP/FLOORGROUP, which are documented but don't function on
+    // this server) - this is what lets us join an activity row's CardHolderID back to that person's
+    // PersonalData (e.g. "Tenant") without needing to already know their name/card number.
+    public async Task<CardHolderPersonalDataDto?> GetCardHolderPersonalDataAsync(int cardHolderId)
+    {
+        SyncAuthHeaders();
+        var body = new CardHolderSearchRequest("SEARCH_BY_LF_CARDHOLDER", [cardHolderId.ToString()], IncludeCardData: false, UsePagination: true, PageSize: 1, IncludePersonalData: true);
+        var response = await _http.PostAsJsonAsync("/api/cardholders/search", body);
+        response.EnsureSuccessStatusCode();
+        var results = await response.Content.ReadFromJsonAsync<CardHolderPersonalDataDto[]>();
+        return results?.FirstOrDefault();
+    }
+
     public async Task<CardHolderDto[]> SearchCardHoldersAsync(string searchMethod, string? argument, int pageSize = 50)
     {
         SyncAuthHeaders();

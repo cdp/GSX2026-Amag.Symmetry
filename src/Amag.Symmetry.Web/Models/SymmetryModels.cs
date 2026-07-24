@@ -37,6 +37,12 @@ public record ActivityDto(
     string When,
     WhoDto? Who);
 
+public record ActivityDocumentDto(ActivityDto[] Activities, string? Bookmark);
+
+public record PersonalDataEntryDto(string Data, int PersonalDataID);
+
+public record CardHolderPersonalDataDto(int CardHolderID, int CompanyID, PersonalDataEntryDto[]? PersonalData);
+
 public record CardInfoDto(string CardNumberString, bool Active, string ActiveDate, string ExpiryDate);
 
 public record CardHolderDto(int CardHolderID, string FirstName, string LastName, int CompanyID, string EmployeeReference, CardInfoDto[] CardInfo);
@@ -54,9 +60,16 @@ public record ActivitySearchRequest(
     DateTime SearchActivityFromDateTime,
     DateTime SearchActivityToDateTime,
     bool UsePagination,
-    int PageSize);
+    int PageSize,
+    string? Bookmark = null);
 
-public record CardHolderSearchRequest(string SearchMethod, string[] Arguments, bool IncludeCardData, bool UsePagination, int PageSize);
+public record CardHolderSearchRequest(
+    string SearchMethod,
+    string[] Arguments,
+    bool IncludeCardData,
+    bool UsePagination,
+    int PageSize,
+    bool IncludePersonalData = false);
 
 public record VerifyLicenseRequest(string License);
 
