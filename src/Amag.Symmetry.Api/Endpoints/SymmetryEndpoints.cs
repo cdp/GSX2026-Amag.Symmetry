@@ -83,11 +83,23 @@ public static class SymmetryEndpoints
 
         app.MapGet("/api/devices/{deviceId:int}/commands", async (int deviceId, enDeviceTypes? deviceType, enCommandType? commandType, ISymmetrySystemInfoClient systemInfo) =>
         {
+            // AMAG's own manual warns against querying with ALL_COMMAND: "the type of the commands
+            // returned will not be known". A caller then has no confirmed CommandType to pass back to
+            // SendDeviceCommand and is forced to guess - which contributed to a real production incident
+            // (see docs/live-verification-checklist.md). Require an explicit, specific CommandType instead.
+            if (commandType is null or enCommandType.ALL_COMMAND)
+            {
+                return Results.Problem(
+                    title: "commandType is required",
+                    detail: "Pass an explicit commandType (e.g. MANUAL_COMMAND, CONDITIONAL_COMMAND, or SCHEDULED_COMMAND) - ALL_COMMAND or omitting it means the type of the commands returned won't be known, per AMAG's own documentation, so there'd be no confirmed CommandType to use with SendDeviceCommand afterward.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
             var result = await systemInfo.GetCommandsAsync(new XML_GetDeviceCommandRequest
             {
                 DeviceID = deviceId,
                 DeviceType = deviceType ?? enDeviceTypes.READER_DEVICE,
-                CommandType = commandType ?? default,
+                CommandType = commandType.Value,
             });
             return Results.Ok(result);
         })

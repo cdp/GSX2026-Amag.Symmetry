@@ -136,6 +136,19 @@ public static class SymmetryMutationEndpoints
     {
         app.MapPost("/api/devices/commands", async (XML_SendDeviceCommandRequest[] body, ISymmetryDeviceCommandClient commands, ILogger<Program> logger) =>
         {
+            // Defense in depth alongside GetDeviceCommands' own guard: ALL_COMMAND is a query-only
+            // filter value in AMAG's schema, never a real command's classification, and sending it
+            // here means whatever CommandType the caller used was never actually confirmed by the
+            // server via GetCommands - see docs/live-verification-checklist.md's incident writeup.
+            var invalid = body.Where(b => b.CommandType == enCommandType.ALL_COMMAND).ToArray();
+            if (invalid.Length > 0)
+            {
+                return Results.Problem(
+                    title: "CommandType of ALL_COMMAND is not valid to send",
+                    detail: "ALL_COMMAND is a query-only filter value for GetCommands, not a real command classification. Look up the command's actual CommandType (e.g. MANUAL_COMMAND) via GET /api/devices/{id}/commands?commandType=... first, and use that same value here.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
             await commands.SendDeviceCommandAsync(body);
             logger.LogWarning("Sent {Count} device command(s): {DeviceIds}", body.Length, string.Join(",", body.Select(b => b.DeviceID)));
             return Results.Ok();
