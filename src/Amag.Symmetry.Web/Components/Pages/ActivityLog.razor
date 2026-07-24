@@ -28,6 +28,10 @@ else if (_searched)
 {
     <p>
         @FilteredActivities.Length result(s).
+        @if (TimeZoneLabel is not null)
+        {
+            <text> </text><span>(times shown in @TimeZoneLabel)</span>
+        }
         @if (_truncated)
         {
             <text> </text><span class="status-error">Stopped at the safety limit (@MaxPages pages) - there may be more results than shown; narrow the date range for a complete picture.</span>
@@ -36,7 +40,7 @@ else if (_searched)
         {
             <text> </text><em>Loading tenant info...</em>
         }
-        @if (FilteredActivities.Length > 0)
+        @if (!_loadingTenants && FilteredActivities.Length > 0)
         {
             <text> </text><button type="button" class="link-button" @onclick="ExportToExcelAsync" disabled="@_exporting">@(_exporting ? "Exporting..." : "Export to Excel")</button>
         }
@@ -91,6 +95,27 @@ else if (_searched)
 
     private ActivityDto[] FilteredActivities =>
         CompanyFilter.SelectedCompanyId is null ? _activities : _activities.Where(a => a.CompanyID == CompanyFilter.SelectedCompanyId).ToArray();
+
+    // AMAG tags each activity record with its own TimeZoneCode (e.g. "PDT") rather than encoding an
+    // offset directly on the timestamp - read from the actual data instead of assuming a fixed zone,
+    // since a different Symmetry installation could run in a different timezone entirely.
+    private string? TimeZoneLabel
+    {
+        get
+        {
+            var zones = FilteredActivities
+                .Select(a => a.TimeZoneCode)
+                .Where(z => !string.IsNullOrEmpty(z))
+                .Distinct()
+                .ToArray();
+            return zones.Length switch
+            {
+                0 => null,
+                1 => zones[0],
+                _ => string.Join(", ", zones),
+            };
+        }
+    }
 
     private string Tenant(ActivityDto a) =>
         a.CardHolderID > 0 && _tenantByCardHolderId.TryGetValue(a.CardHolderID, out var tenant) ? tenant : "";

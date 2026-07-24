@@ -35,6 +35,7 @@ public record ActivityDto(
     string TxnConditionName,
     int Priority,
     string When,
+    string? TimeZoneCode,
     WhoDto? Who);
 
 public record ActivityDocumentDto(ActivityDto[] Activities, string? Bookmark);
