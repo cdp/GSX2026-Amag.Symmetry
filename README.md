@@ -87,6 +87,35 @@ dotnet run --project src/Amag.Symmetry.Api   # http://localhost:5096, Swagger at
 dotnet run --project src/Amag.Symmetry.Web   # http://localhost:5199 - needs the API running; base URL configured via SymmetryApi:BaseUrl in appsettings.json
 ```
 
+## Deploying to another machine
+
+**Prerequisites on the target machine**: network access to the AMAG server (`sweb.smartsitesecurity.com:8443`) - likely restricted to a specific network/VPN, confirm this first - and fresh credentials set there (never copy `dotnet user-secrets` over; it's tied to a per-project GUID in that machine's own profile). Env vars work as a cross-machine-friendly alternative to `dotnet user-secrets`, since ASP.NET Core's config system reads double-underscore-separated env vars automatically:
+```powershell
+$env:Amag__Symmetry__Username = "..."
+$env:Amag__Symmetry__Password = "..."
+```
+
+**Option 1 - copy the source, build there**: needs the .NET 8 SDK on the target machine.
+```powershell
+dotnet build
+dotnet run --project src/Amag.Symmetry.Api
+dotnet run --project src/Amag.Symmetry.Web
+```
+Then re-register the MCP server in Claude Code/Desktop on that machine, pointing `--project` at the new path.
+
+**Option 2 - self-contained publish, copy just the output**: the target machine needs *nothing* installed - no .NET SDK, no runtime - since the .NET runtime is bundled into each output folder. Larger (~70-110MB per app vs. a few MB framework-dependent), but zero-dependency. Verified live 2026-07-24: all three published independently as standalone `.exe`s with no `dotnet` on the PATH involved in running them, Web correctly reaching a separately-running published Api via an env var override, and the published MCP server registering all 12 tools correctly.
+```powershell
+dotnet publish src/Amag.Symmetry.Api -c Release -r win-x64 --self-contained -o publish/api
+dotnet publish src/Amag.Symmetry.Web -c Release -r win-x64 --self-contained -o publish/web
+dotnet publish src/Amag.Symmetry.Mcp -c Release -r win-x64 --self-contained -o publish/mcp
+```
+Copy the three `publish/*` folders to the target machine (they don't need to keep their relative layout - each is self-contained), then run the `.exe` inside each:
+```powershell
+.\Amag.Symmetry.Api.exe --urls http://localhost:5096
+.\Amag.Symmetry.Web.exe --urls http://localhost:5199
+```
+`Amag.Symmetry.Web`'s API base URL can be overridden without touching `appsettings.json` via `$env:SymmetryApi__BaseUrl = "http://localhost:5096"` before launching, useful if the API ends up on a different host/port on the new machine. For the MCP config's `command`/`args` (see "MCP server" below), point `command` directly at the published `Amag.Symmetry.Mcp.exe` instead of `dotnet run --project ...`.
+
 ## MCP server
 
 `Amag.Symmetry.Mcp` exposes 10 read-only tools (device status, alarms, activity search, cardholder lookups, system info) over stdio, using the official `ModelContextProtocol` C# SDK. It calls `Amag.Symmetry.Api` over HTTP, so **the API must already be running** (`dotnet run --project src/Amag.Symmetry.Api`).
