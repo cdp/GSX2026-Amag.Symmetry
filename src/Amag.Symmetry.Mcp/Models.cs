@@ -87,3 +87,13 @@ public record CardholderCompanyAccessDto(
     int HomeCompanyID,
     bool HasAccessToCompany,
     CompanyAccessGrantDto[] MatchingGrants);
+
+public record SendDeviceCommandRequest(
+    int DeviceID,
+    string DeviceType,
+    string CommandType,
+    int CommandCode,
+    string TailInfoOption,
+    int TailStructureNumber,
+    int Value1,
+    string Value2);

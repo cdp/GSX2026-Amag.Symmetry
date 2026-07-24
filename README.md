@@ -30,10 +30,11 @@ src/
                            logging in, calls use the API's configured default credentials, if any.
                            No Phase 3 mutating actions exposed here yet.
   Amag.Symmetry.Mcp/      MCP (Model Context Protocol) server - lets an LLM (e.g. Claude Code/
-                           Desktop) answer natural-language questions against the live system.
-                           Calls the REST API over plain HttpClient, same pattern as
-                           Amag.Symmetry.Web. Read-only only - no Phase 3 mutating action is
-                           exposed as a tool. See "MCP server" below for setup.
+                           Desktop) answer natural-language questions against the live system,
+                           and (as of one live-verified tool) take one specific real action:
+                           granting door access. Calls the REST API over plain HttpClient, same
+                           pattern as Amag.Symmetry.Web. See "MCP server" below for setup and the
+                           mutating tool's safety details.
 tests/
   Amag.Symmetry.Client.Tests/   Unit tests for the facade + operation runner (mocked channel,
                                  no network calls).
@@ -129,6 +130,18 @@ Once the MCP server is registered, you can ask things like:
 - "When did cardholder 98997 last use a reader, and which one?" → `get_cardholder_last_reader`
 - "What's cardholder 98997's current antipassback zone?" → `get_cardholder_antipassback_zone`
 - "Does Aaron Smith have access at 1100 Glendon?" → `get_system_info` (to resolve the company ID), then `check_cardholder_access_to_company`
+- "Grant access at the 15821 Ventura Gym Door." → `list_devices` (to find/confirm the exact device), then `grant_door_access` — **requires `confirm: true`**, a real physical action on a live door (see below)
+
+### Mutating tool: `grant_door_access`
+
+The one mutating capability exposed via MCP so far. Grants access at a specific reader device — simulates a valid badge read (momentary unlock, auto-relocks per that door's own configured timing). This is a **real, physical action on a live production door**, not a simulation.
+
+- Requires an explicit `confirm: true` argument in the tool call; without it, the tool throws an error and takes no action. This is on top of whatever approval your MCP host (Claude Code/Desktop) itself prompts for.
+- Hardcoded to the one specific, live-verified command (`Grant Access`, commandCode 18273) — this is deliberately not a generic "send any command" tool. Sending other device commands (lock, disable reader, toggle modes, etc.) is not exposed here.
+- Live-verified 2026-07-23 against a real door (15821 Ventura - Gym Door, deviceID 331), including an end-to-end MCP tool-call test, not just the underlying REST endpoint. See `docs/live-verification-checklist.md` for the full incident/resolution history before pointing this at a new device — a real (later resolved as unrelated) production outage happened during this same testing session.
+- `G4TSendPCDoorControlAccessCommand` and all other Phase 3 mutating methods remain untested and are **not** exposed via MCP.
+
+**What the read-only tools genuinely can't do**, confirmed via live testing rather than assumed: list every cardholder with access to a building/company from scratch (no such query exists or functions in this API), or show a cardholder's Floor Group/Access Code assignments (never returned by any read call in this schema).
 
 ## Safety rails
 

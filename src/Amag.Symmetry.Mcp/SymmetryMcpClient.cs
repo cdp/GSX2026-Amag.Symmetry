@@ -5,11 +5,13 @@ using ModelContextProtocol;
 namespace Amag.Symmetry.Mcp;
 
 /// <summary>
-/// Thin wrapper over the Amag.Symmetry.Api REST surface, read-only only by design (v1 of the
-/// MCP server does not expose any Phase 3 mutating endpoint). If AMAG_MCP_USERNAME/
-/// AMAG_MCP_PASSWORD env vars are set, forwards them as the same Base64-encoded
-/// X-Amag-Username/X-Amag-Password headers the Web UI's login uses; otherwise the API's own
-/// configured default credentials apply, exactly like an anonymous (not-logged-in) Web UI session.
+/// Thin wrapper over the Amag.Symmetry.Api REST surface. Mostly read-only; the one exception is
+/// GrantAccessAsync (a live-verified, real physical door action - see
+/// docs/live-verification-checklist.md), gated by the tool layer requiring explicit confirmation.
+/// If AMAG_MCP_USERNAME/AMAG_MCP_PASSWORD env vars are set, forwards them as the same
+/// Base64-encoded X-Amag-Username/X-Amag-Password headers the Web UI's login uses; otherwise the
+/// API's own configured default credentials apply, exactly like an anonymous (not-logged-in) Web
+/// UI session.
 /// </summary>
 public sealed class SymmetryMcpClient
 {
@@ -127,6 +129,31 @@ public sealed class SymmetryMcpClient
     public async Task<SystemInfoDto?> GetSystemInfoAsync()
     {
         return await GetAsync<SystemInfoDto>("/api/system/info");
+    }
+
+    // Live-verified 2026-07-23 against a real reader (15821 Ventura - Gym Door, deviceID 331) -
+    // see docs/live-verification-checklist.md. commandCode 18273 ("Grant Access") is confirmed
+    // valid under MANUAL_COMMAND; TailInfoOption/TailStructureNumber match what GetCommands
+    // reports for this command on every reader checked so far.
+    private const int GrantAccessCommandCode = 18273;
+
+    public async Task GrantAccessAsync(int deviceId)
+    {
+        var body = new[]
+        {
+            new SendDeviceCommandRequest(
+                DeviceID: deviceId,
+                DeviceType: "READER_DEVICE",
+                CommandType: "MANUAL_COMMAND",
+                CommandCode: GrantAccessCommandCode,
+                TailInfoOption: "",
+                TailStructureNumber: 0,
+                Value1: 0,
+                Value2: ""),
+        };
+
+        using var response = await _http.PostAsJsonAsync("/api/devices/commands?confirm=true", body);
+        await EnsureSuccessOrThrowAsync(response);
     }
 
     private async Task<T?> GetAsync<T>(string url)
