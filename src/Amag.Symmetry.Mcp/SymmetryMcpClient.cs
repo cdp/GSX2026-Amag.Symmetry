@@ -60,11 +60,44 @@ public sealed class SymmetryMcpClient
         return companyId is null ? alarms : alarms.Where(a => a.CompanyID == companyId).ToArray();
     }
 
-    public async Task<ActivityDto[]> SearchActivityAsync(DateTime from, DateTime to, int? companyId = null, int pageSize = 500)
+    // Real bookmark pagination (see docs/live-verification-checklist.md), not a single capped page -
+    // a fixed cap (previously 500) meant a specific building's activity could be missing entirely on
+    // a busy day. pageSize=5000: live-timed at ~2.3s/page with no server-side degradation up to
+    // 20,000/page, vs. ~1.5s/page at pageSize=200 - per-call overhead dominates, so fewer, larger
+    // pages both cover far more (250,000 vs 10,000 records at the same 50-page safety cap) and finish
+    // faster for the common case that doesn't need every page. Truncated is reported to the caller
+    // rather than silently dropping data past the cap.
+    public async Task<ActivitySearchResultDto> SearchActivityAsync(DateTime from, DateTime to, int? companyId = null, int pageSize = 5000, int maxPages = 50)
     {
-        var body = new ActivitySearchRequest("SearchfromDate", from, to, true, pageSize);
-        var activity = await PostAsync<ActivityDto[]>("/api/activity/search", body) ?? [];
-        return companyId is null ? activity : activity.Where(a => a.CompanyID == companyId).ToArray();
+        var all = new List<ActivityDto>();
+        string? bookmark = null;
+        var truncated = false;
+
+        for (var page = 0; page < maxPages; page++)
+        {
+            var body = new ActivitySearchRequest("SearchfromDate", from, to, true, pageSize, bookmark);
+            var doc = await PostAsync<ActivityDocumentDto>("/api/activity/search/document", body);
+            if (doc is null || doc.Activities.Length == 0)
+            {
+                break;
+            }
+
+            all.AddRange(doc.Activities);
+
+            if (doc.Activities.Length < pageSize)
+            {
+                break;
+            }
+
+            bookmark = doc.Bookmark;
+            if (page == maxPages - 1)
+            {
+                truncated = true;
+            }
+        }
+
+        var filtered = companyId is null ? all : all.Where(a => a.CompanyID == companyId).ToList();
+        return new ActivitySearchResultDto(filtered.ToArray(), truncated);
     }
 
     public async Task<CardHolderDto[]> SearchCardHoldersAsync(string searchMethod, string? argument, int pageSize = 50)

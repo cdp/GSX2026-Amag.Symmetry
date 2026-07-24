@@ -111,7 +111,13 @@ public sealed class SymmetryApiClient
     // 2026-07-24: page 2's first record picks up exactly where page 1 ended) to fetch everything,
     // with a safety cap on page count so a mistakenly huge date range can't run away - Truncated is
     // reported honestly rather than silently dropping data past the cap.
-    public async Task<(ActivityDto[] Activities, bool Truncated)> SearchActivityAllPagesAsync(DateTime from, DateTime to, int pageSize = 200, int maxPages = 50)
+    //
+    // pageSize=5000 (not e.g. 200): live-timed a 2-day system-wide fetch at 10,000 records - 200/page
+    // took ~75s (50 round trips), 2000/page took ~10s, 5000/page took ~2.3s per page with no server-side
+    // degradation up to 20,000/page tested. Per-call overhead dominates, not payload size, so far fewer
+    // larger pages is strictly better: same 50-page safety cap now covers 250,000 records instead of
+    // 10,000, while completing far faster for the common case that doesn't need every page.
+    public async Task<(ActivityDto[] Activities, bool Truncated)> SearchActivityAllPagesAsync(DateTime from, DateTime to, int pageSize = 5000, int maxPages = 50)
     {
         SyncAuthHeaders();
         var all = new List<ActivityDto>();
@@ -150,11 +156,27 @@ public sealed class SymmetryApiClient
     // unlike SEARCH_BY_LF_READER/READERGROUP/FLOORGROUP, which are documented but don't function on
     // this server) - this is what lets us join an activity row's CardHolderID back to that person's
     // PersonalData (e.g. "Tenant") without needing to already know their name/card number.
+    // Safe to call concurrently (unlike every other method here): builds its own HttpRequestMessage
+    // with its own headers instead of mutating the shared _http.DefaultRequestHeaders via
+    // SyncAuthHeaders(). That mutate-then-send pattern is fine when calls are sequential (the norm
+    // everywhere else in this class), but concurrent Remove/Add on the same HttpRequestHeaders
+    // collection is a race - this method exists specifically so ActivityLog's tenant-info lookups
+    // can run several cardholders at once without corrupting shared header state.
     public async Task<CardHolderPersonalDataDto?> GetCardHolderPersonalDataAsync(int cardHolderId)
     {
-        SyncAuthHeaders();
         var body = new CardHolderSearchRequest("SEARCH_BY_LF_CARDHOLDER", [cardHolderId.ToString()], IncludeCardData: false, UsePagination: true, PageSize: 1, IncludePersonalData: true);
-        var response = await _http.PostAsJsonAsync("/api/cardholders/search", body);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/cardholders/search")
+        {
+            Content = JsonContent.Create(body),
+        };
+        if (_session.IsLoggedIn)
+        {
+            request.Headers.Add("X-Amag-Username", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(_session.Username!)));
+            request.Headers.Add("X-Amag-Password", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(_session.Password!)));
+        }
+
+        var response = await _http.SendAsync(request);
         response.EnsureSuccessStatusCode();
         var results = await response.Content.ReadFromJsonAsync<CardHolderPersonalDataDto[]>();
         return results?.FirstOrDefault();

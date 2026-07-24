@@ -52,7 +52,12 @@ public record ActivitySearchRequest(
     DateTime SearchActivityFromDateTime,
     DateTime SearchActivityToDateTime,
     bool UsePagination,
-    int PageSize);
+    int PageSize,
+    string? Bookmark = null);
+
+public record ActivityDocumentDto(ActivityDto[] Activities, string? Bookmark);
+
+public record ActivitySearchResultDto(ActivityDto[] Activities, bool Truncated);
 
 public record CardHolderSearchRequest(string SearchMethod, string[] Arguments, bool IncludeCardData, bool UsePagination, int PageSize, bool IncludeCardAccessRights = false);
 

@@ -3,6 +3,7 @@
 @inject SymmetryApiClient Api
 @inject CompanyFilterState CompanyFilter
 @inject IJSRuntime JS
+@inject IConfiguration Configuration
 @using ClosedXML.Excel
 
 <PageTitle>Activity — Amag Symmetry</PageTitle>
@@ -68,6 +69,12 @@ else if (_searched)
 @code {
     private const int MaxPages = 50;
     private const int MaxTenantLookups = 300;
+    private const int DefaultTenantLookupConcurrency = 5;
+
+    // Hard ceiling regardless of ActivityReport:TenantLookupConcurrency config - config can only
+    // turn concurrency down from here, never up past it, so a careless config value can't hammer
+    // this AMAG installation harder than this project has decided is acceptable.
+    private const int MaxTenantLookupConcurrency = 5;
 
     private DateTime _from = DateTime.Today;
     private DateTime _to = DateTime.Today.AddDays(1).AddSeconds(-1);
@@ -126,8 +133,11 @@ else if (_searched)
     // but not guaranteed - matched by title text, not a fixed index), not returned by the activity
     // search itself. Joins each activity row's CardHolderID back to that cardholder's PersonalData
     // via SEARCH_BY_LF_CARDHOLDER (verified live 2026-07-24 to work, unlike the reader/group search
-    // modes) - titles are fetched once per distinct company involved, cardholders once each
-    // (deduplicated - the same person often appears many times in one day's activity).
+    // modes). Split into two passes: fetch cardholders first (bounded-parallel - these are
+    // independent read-only calls, safe to run concurrently, unlike the mutating device-command
+    // path elsewhere in this project), then resolve/join titles sequentially afterward (titles are
+    // per-company and there are normally only a handful of distinct companies, so no benefit to
+    // parallelizing that part).
     private async Task LoadTenantInfoAsync()
     {
         var withPeople = FilteredActivities.Where(a => a.CardHolderID > 0).ToArray();
@@ -140,20 +150,31 @@ else if (_searched)
         StateHasChanged();
         try
         {
-            // Keyed by the cardholder's own CompanyID (not the activity row's CompanyID, which is
-            // the event's location and isn't guaranteed to match the person's home company) -
-            // fetched lazily as each distinct company is actually encountered.
-            var tenantTitleIdByCompany = new Dictionary<int, int?>();
+            var configuredConcurrency = Configuration.GetValue<int?>("ActivityReport:TenantLookupConcurrency") ?? DefaultTenantLookupConcurrency;
+            var concurrency = Math.Clamp(configuredConcurrency, 1, MaxTenantLookupConcurrency);
 
-            var cardHolderIds = withPeople.Select(a => a.CardHolderID).Distinct().Take(MaxTenantLookups);
-            foreach (var cardHolderId in cardHolderIds)
+            var cardHolderIds = withPeople.Select(a => a.CardHolderID).Distinct().Take(MaxTenantLookups).ToArray();
+
+            using var semaphore = new SemaphoreSlim(concurrency);
+            var fetchTasks = cardHolderIds.Select(async cardHolderId =>
             {
-                var cardHolder = await Api.GetCardHolderPersonalDataAsync(cardHolderId);
-                if (cardHolder is null)
+                await semaphore.WaitAsync();
+                try
                 {
-                    continue;
+                    return await Api.GetCardHolderPersonalDataAsync(cardHolderId);
                 }
+                finally
+                {
+                    semaphore.Release();
+                }
+            });
+            var cardHolders = (await Task.WhenAll(fetchTasks)).Where(c => c is not null).Select(c => c!).ToArray();
 
+            // Keyed by the cardholder's own CompanyID (not the activity row's CompanyID, which is
+            // the event's location and isn't guaranteed to match the person's home company).
+            var tenantTitleIdByCompany = new Dictionary<int, int?>();
+            foreach (var cardHolder in cardHolders)
+            {
                 if (!tenantTitleIdByCompany.TryGetValue(cardHolder.CompanyID, out var tenantTitleId))
                 {
                     var titles = await Api.GetPersonalDataTitlesAsync(cardHolder.CompanyID, visitors: false);
@@ -169,7 +190,7 @@ else if (_searched)
                 var entry = cardHolder.PersonalData?.FirstOrDefault(p => p.PersonalDataID == tenantTitleId);
                 if (entry is not null)
                 {
-                    _tenantByCardHolderId[cardHolderId] = entry.Data;
+                    _tenantByCardHolderId[cardHolder.CardHolderID] = entry.Data;
                 }
             }
         }

@@ -20,8 +20,8 @@ public sealed class AlarmActivityTools
         return await _client.GetOutstandingAlarmsAsync(companyId);
     }
 
-    [McpServerTool, Description("Searches activity/event history (not just alarms - includes normal access events too) within a date/time range. AMAG's activity query has no company/location field, so this fetches up to 500 system-wide matches for the date range first, then filters to companyId if you pass one - use get_system_info to look up a company's ID by name first. On a very high-volume day across the whole system, results for a specific company could be missing if that company's records fall outside the first 500 - narrow the date range if you suspect that.")]
-    public async Task<ActivityDto[]> SearchActivity(
+    [McpServerTool, Description("Searches activity/event history (not just alarms - includes normal access events too) within a date/time range. AMAG's activity query has no company/location field, so this fetches every system-wide match for the date range first (looping through real pagination, not a single capped page), then filters to companyId if you pass one - use get_system_info to look up a company's ID by name first. If the response's Truncated field is true, a very high-volume date range hit the safety limit and results may be incomplete - narrow the date range for a complete picture.")]
+    public async Task<ActivitySearchResultDto> SearchActivity(
         [Description("Start of the date/time range to search, e.g. 2026-07-23T00:00:00.")] DateTime from,
         [Description("End of the date/time range to search, e.g. 2026-07-23T23:59:59.")] DateTime to,
         [Description("Optional company ID to restrict results to (from get_system_info). Omit to return activity for every company.")] int? companyId = null)
