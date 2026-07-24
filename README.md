@@ -17,18 +17,18 @@ src/
                            with SOAP faults mapped to ProblemDetails HTTP responses.
   Amag.Symmetry.Spike/    Throwaway console app that proved SOAP connectivity on .NET 8
                            before the real library was built. Kept as a standalone smoke test.
-  Amag.Symmetry.Web/      Blazor Server read-only dashboard (proof of concept) - calls the
-                           REST API over plain HttpClient, no dependency on Amag.Symmetry.Client
-                           or System.ServiceModel. Pages: home/auth-check, devices (incl.
-                           device/door status), outstanding alarms, activity search,
-                           cardholders (search, card info, last-reader/antipassback lookups),
-                           system info. A company filter in the nav bar (CompanyFilterState,
-                           scoped per circuit) can limit any page to one company or show all.
-                           A /login page lets a user log in with their own AMAG account
-                           (held in memory for that browser session only, never persisted) -
-                           the nav bar shows which username is currently in effect. Without
-                           logging in, calls use the API's configured default credentials, if any.
-                           No Phase 3 mutating actions exposed here yet.
+  Amag.Symmetry.Web/      Blazor Server dashboard - calls the REST API over plain HttpClient, no
+                           dependency on Amag.Symmetry.Client or System.ServiceModel. Pages:
+                           home/auth-check, devices (incl. device/door status, and a "Grant
+                           Access" action on reader devices - see below), outstanding alarms,
+                           activity search (with Excel export), cardholders (search, card info,
+                           last-reader/antipassback lookups), system info. A company filter in
+                           the nav bar (CompanyFilterState, scoped per circuit) can limit any
+                           page to one company or show all. A /login page lets a user log in
+                           with their own AMAG account (held in memory for that browser session
+                           only, never persisted) - the nav bar shows which username is
+                           currently in effect. Without logging in, calls use the API's
+                           configured default credentials, if any.
   Amag.Symmetry.Mcp/      MCP (Model Context Protocol) server - lets an LLM (e.g. Claude Code/
                            Desktop) answer natural-language questions against the live system,
                            and (as of one live-verified tool) take one specific real action:
@@ -142,6 +142,12 @@ The one mutating capability exposed via MCP so far. Grants access at a specific 
 - `G4TSendPCDoorControlAccessCommand` and all other Phase 3 mutating methods remain untested and are **not** exposed via MCP.
 
 **What the read-only tools genuinely can't do**, confirmed via live testing rather than assumed: list every cardholder with access to a building/company from scratch (no such query exists or functions in this API), or show a cardholder's Floor Group/Access Code assignments (never returned by any read call in this schema).
+
+## Web UI: Grant Access and Excel export
+
+The Devices page (`/devices`) now has a **"Grant Access"** link next to "Status" for reader devices — the same live-verified action as the MCP tool above, and the only mutating capability anywhere in the Web UI. Clicking it doesn't execute anything by itself: it opens an inline warning box naming the exact device, with a red "Yes, grant access" button and a "Cancel" link, so a click can never send the command by accident. Verified live via browser automation: the warning box renders correctly and "Cancel" closes it with no action taken.
+
+The Activity page (`/activity`) has an **"Export to Excel"** link, shown once a search has results. It builds a real `.xlsx` workbook (via `ClosedXML`) from the currently-filtered results client-side in the Blazor component - matching whatever company filter and date range are active - and triggers a browser download through a small JS interop helper (`wwwroot/download.js`), since Blazor Server components can't return a file response directly. Verified live: downloaded and opened the resulting file, confirming real headers (When, Where, Company, Condition, Priority, Who) and real row data.
 
 ## Safety rails
 

@@ -63,3 +63,13 @@ public record VerifyLicenseRequest(string License);
 public record AuthStatusDto(bool Authenticated, string Username);
 
 public record HasDefaultCredentialsDto(bool HasDefaultCredentials);
+
+public record SendDeviceCommandRequest(
+    int DeviceID,
+    string DeviceType,
+    string CommandType,
+    int CommandCode,
+    string TailInfoOption,
+    int TailStructureNumber,
+    int Value1,
+    string Value2);

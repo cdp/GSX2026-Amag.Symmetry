@@ -2,6 +2,8 @@
 @implements IDisposable
 @inject SymmetryApiClient Api
 @inject CompanyFilterState CompanyFilter
+@inject IJSRuntime JS
+@using ClosedXML.Excel
 
 <PageTitle>Activity — Amag Symmetry</PageTitle>
 
@@ -23,7 +25,17 @@ else if (_error is not null)
 }
 else if (_searched)
 {
-    <p>@FilteredActivities.Length result(s).</p>
+    <p>
+        @FilteredActivities.Length result(s).
+        @if (FilteredActivities.Length > 0)
+        {
+            <text> </text><button type="button" class="link-button" @onclick="ExportToExcelAsync" disabled="@_exporting">@(_exporting ? "Exporting..." : "Export to Excel")</button>
+        }
+    </p>
+    @if (_exportError is not null)
+    {
+        <p class="status-error">Could not export: @_exportError</p>
+    }
     <table>
         <thead>
             <tr><th>When</th><th>Where</th><th>Company</th><th>Condition</th><th>Priority</th><th>Who</th></tr>
@@ -51,6 +63,8 @@ else if (_searched)
     private bool _loading;
     private bool _searched;
     private string? _error;
+    private bool _exporting;
+    private string? _exportError;
 
     private ActivityDto[] FilteredActivities =>
         CompanyFilter.SelectedCompanyId is null ? _activities : _activities.Where(a => a.CompanyID == CompanyFilter.SelectedCompanyId).ToArray();
@@ -80,6 +94,54 @@ else if (_searched)
         finally
         {
             _loading = false;
+        }
+    }
+
+    private async Task ExportToExcelAsync()
+    {
+        _exporting = true;
+        _exportError = null;
+        try
+        {
+            using var workbook = new XLWorkbook();
+            var sheet = workbook.Worksheets.Add("Activity");
+
+            sheet.Cell(1, 1).Value = "When";
+            sheet.Cell(1, 2).Value = "Where";
+            sheet.Cell(1, 3).Value = "Company";
+            sheet.Cell(1, 4).Value = "Condition";
+            sheet.Cell(1, 5).Value = "Priority";
+            sheet.Cell(1, 6).Value = "Who";
+            sheet.Row(1).Style.Font.Bold = true;
+
+            var row = 2;
+            foreach (var a in FilteredActivities)
+            {
+                sheet.Cell(row, 1).Value = a.When;
+                sheet.Cell(row, 2).Value = a.Where;
+                sheet.Cell(row, 3).Value = $"{a.Company} ({a.CompanyID})";
+                sheet.Cell(row, 4).Value = a.TxnConditionName;
+                sheet.Cell(row, 5).Value = a.Priority;
+                sheet.Cell(row, 6).Value = a.Who is { FirstName.Length: > 0 } or { LastName.Length: > 0 } ? $"{a.Who!.FirstName} {a.Who.LastName}" : "";
+                row++;
+            }
+
+            sheet.Columns().AdjustToContents();
+
+            using var stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            var base64 = Convert.ToBase64String(stream.ToArray());
+
+            var fileName = $"activity-{_from:yyyyMMdd-HHmm}-to-{_to:yyyyMMdd-HHmm}.xlsx";
+            await JS.InvokeVoidAsync("downloadFileFromBytes", fileName, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", base64);
+        }
+        catch (Exception ex)
+        {
+            _exportError = ex.Message;
+        }
+        finally
+        {
+            _exporting = false;
         }
     }
 }

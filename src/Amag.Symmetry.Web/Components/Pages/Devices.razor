@@ -41,7 +41,14 @@ else
                     <td>@device.DeviceID</td>
                     <td>@device.DeviceDescription</td>
                     <td>@CompanyName(device.CompanyID)</td>
-                    <td><button type="button" class="link-button" @onclick="() => ShowStatusAsync(device.DeviceID)">Status</button></td>
+                    <td>
+                        <button type="button" class="link-button" @onclick="() => ShowStatusAsync(device.DeviceID)">Status</button>
+                        @if (_deviceType == "READER_DEVICE")
+                        {
+                            <text> | </text>
+                            <button type="button" class="link-button" @onclick="() => ShowGrantAccessConfirm(device.DeviceID)">Grant Access</button>
+                        }
+                    </td>
                 </tr>
                 @if (_selectedDeviceId == device.DeviceID)
                 {
@@ -70,6 +77,40 @@ else
                         </td>
                     </tr>
                 }
+                @if (_grantAccessDeviceId == device.DeviceID)
+                {
+                    <tr>
+                        <td colspan="4">
+                            <div class="grant-access-confirm">
+                                @if (_grantAccessResult is not null)
+                                {
+                                    @if (_grantAccessResult.Value.Success)
+                                    {
+                                        <span class="status-ok">Access granted at "@device.DeviceDescription" (device @device.DeviceID).</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="status-error">Could not grant access: @_grantAccessResult.Value.Error</span>
+                                    }
+                                    <button type="button" class="link-button" @onclick="() => _grantAccessDeviceId = null">Close</button>
+                                }
+                                else if (_grantAccessSending)
+                                {
+                                    <em>Sending Grant Access to device @device.DeviceID...</em>
+                                }
+                                else
+                                {
+                                    <strong>Grant access at "@device.DeviceDescription" (device @device.DeviceID)?</strong>
+                                    <p>This is a real, physical action on a live door - it will unlock momentarily, same as a valid badge read.</p>
+                                    <div>
+                                        <button type="button" class="danger-button" @onclick="() => ConfirmGrantAccessAsync(device.DeviceID)">Yes, grant access</button>
+                                        <button type="button" class="link-button" @onclick="() => _grantAccessDeviceId = null">Cancel</button>
+                                    </div>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
             }
         </tbody>
     </table>
@@ -87,6 +128,10 @@ else
     private DeviceStatusDto[] _selectedStatus = [];
     private bool _statusLoading;
     private string? _statusError;
+
+    private int? _grantAccessDeviceId;
+    private bool _grantAccessSending;
+    private (bool Success, string? Error)? _grantAccessResult;
 
     private DeviceDto[] FilteredDevices =>
         CompanyFilter.SelectedCompanyId is null ? _devices : _devices.Where(d => d.CompanyID == CompanyFilter.SelectedCompanyId).ToArray();
@@ -156,6 +201,35 @@ else
         finally
         {
             _statusLoading = false;
+        }
+    }
+
+    private void ShowGrantAccessConfirm(int deviceId)
+    {
+        if (_grantAccessDeviceId == deviceId)
+        {
+            _grantAccessDeviceId = null;
+            return;
+        }
+
+        _grantAccessDeviceId = deviceId;
+        _grantAccessResult = null;
+    }
+
+    private async Task ConfirmGrantAccessAsync(int deviceId)
+    {
+        _grantAccessSending = true;
+        try
+        {
+            _grantAccessResult = await Api.GrantAccessAsync(deviceId);
+        }
+        catch (Exception ex)
+        {
+            _grantAccessResult = (false, ex.Message);
+        }
+        finally
+        {
+            _grantAccessSending = false;
         }
     }
 }

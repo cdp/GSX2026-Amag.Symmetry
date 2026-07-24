@@ -156,5 +156,39 @@ public sealed class SymmetryApiClient
         return (false, problem?.Detail ?? $"HTTP {(int)response.StatusCode}");
     }
 
+    // Live-verified 2026-07-23 against a real reader (15821 Ventura - Gym Door, deviceID 331) -
+    // see docs/live-verification-checklist.md. commandCode 18273 ("Grant Access") is confirmed
+    // valid under MANUAL_COMMAND; TailInfoOption/TailStructureNumber match what GetCommands
+    // reports for this command on every reader checked so far. This is the only mutating action
+    // exposed anywhere in the Web UI - deliberately hardcoded to this one verified command, not a
+    // generic "send any command" call.
+    private const int GrantAccessCommandCode = 18273;
+
+    public async Task<(bool Success, string? Error)> GrantAccessAsync(int deviceId)
+    {
+        SyncAuthHeaders();
+        var body = new[]
+        {
+            new SendDeviceCommandRequest(
+                DeviceID: deviceId,
+                DeviceType: "READER_DEVICE",
+                CommandType: "MANUAL_COMMAND",
+                CommandCode: GrantAccessCommandCode,
+                TailInfoOption: "",
+                TailStructureNumber: 0,
+                Value1: 0,
+                Value2: ""),
+        };
+
+        var response = await _http.PostAsJsonAsync("/api/devices/commands?confirm=true", body);
+        if (response.IsSuccessStatusCode)
+        {
+            return (true, null);
+        }
+
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetailsDto>();
+        return (false, problem?.Detail ?? $"HTTP {(int)response.StatusCode}");
+    }
+
     private sealed record ProblemDetailsDto(string? Title, string? Detail);
 }
