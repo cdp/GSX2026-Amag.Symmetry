@@ -180,20 +180,45 @@ else if (_searched)
                                                 }
                                                 else
                                                 {
+                                                    var directReaderGroups = _currentAccess.ReaderGroups ?? [];
+                                                    var directReaders = _currentAccess.Readers ?? [];
                                                     <ul>
                                                         @foreach (var ag in _currentAccess.AccessGroups ?? [])
                                                         {
-                                                            <li>Access group: @ag.AccessGroupDescription (@ag.AccessGroupID) @(ag.Enabled && ag.Valid ? "" : "- disabled/invalid")</li>
+                                                            <li>
+                                                                <strong>Access code: @ag.AccessGroupDescription (@ag.AccessGroupID)</strong> @(ag.Enabled && ag.Valid ? "" : "- disabled/invalid")
+                                                                @if ((ag.ReaderGroups?.Length ?? 0) > 0 || (ag.Readers?.Length ?? 0) > 0)
+                                                                {
+                                                                    <ul>
+                                                                        @foreach (var rg in ag.ReaderGroups ?? [])
+                                                                        {
+                                                                            <li>Reader group (via this access code): @rg.ReaderGroupDescription (@rg.ReaderGroupID) @(rg.Enabled && rg.Valid ? "" : "- disabled/invalid")</li>
+                                                                        }
+                                                                        @foreach (var r in ag.Readers ?? [])
+                                                                        {
+                                                                            <li>Reader (via this access code): @r.ReaderDescription (@r.ReaderID) @(r.Enabled && r.Valid ? "" : "- disabled/invalid")</li>
+                                                                        }
+                                                                    </ul>
+                                                                }
+                                                            </li>
                                                         }
-                                                        @foreach (var rg in _currentAccess.ReaderGroups ?? [])
+                                                        @if (directReaderGroups.Length > 0 || directReaders.Length > 0)
                                                         {
-                                                            <li>Reader group: @rg.ReaderGroupDescription (@rg.ReaderGroupID) @(rg.Enabled && rg.Valid ? "" : "- disabled/invalid")</li>
+                                                            <li>
+                                                                <strong>Direct grants (not part of any access code):</strong>
+                                                                <ul>
+                                                                    @foreach (var rg in directReaderGroups)
+                                                                    {
+                                                                        <li>Reader group: @rg.ReaderGroupDescription (@rg.ReaderGroupID) @(rg.Enabled && rg.Valid ? "" : "- disabled/invalid")</li>
+                                                                    }
+                                                                    @foreach (var r in directReaders)
+                                                                    {
+                                                                        <li>Reader: @r.ReaderDescription (@r.ReaderID) @(r.Enabled && r.Valid ? "" : "- disabled/invalid")</li>
+                                                                    }
+                                                                </ul>
+                                                            </li>
                                                         }
-                                                        @foreach (var r in _currentAccess.Readers ?? [])
-                                                        {
-                                                            <li>Reader: @r.ReaderDescription (@r.ReaderID) @(r.Enabled && r.Valid ? "" : "- disabled/invalid")</li>
-                                                        }
-                                                        @if ((_currentAccess.AccessGroups?.Length ?? 0) == 0 && (_currentAccess.ReaderGroups?.Length ?? 0) == 0 && (_currentAccess.Readers?.Length ?? 0) == 0)
+                                                        @if ((_currentAccess.AccessGroups?.Length ?? 0) == 0 && directReaderGroups.Length == 0 && directReaders.Length == 0)
                                                         {
                                                             <li><em>(no current access rights found)</em></li>
                                                         }
@@ -202,34 +227,12 @@ else if (_searched)
 
                                                 <p>Granting or removing below is a standing change on a live production system - not a momentary action.</p>
                                                 <div>
-                                                    <label>Time code (this cardholder's company only):
-                                                        <select @bind="_arTimeCodeId">
-                                                            <option value="">-- none --</option>
-                                                            @foreach (var tc in _timeCodesForCompany)
-                                                            {
-                                                                <option value="@tc.TimeCodeID">@tc.TimeCodeDescription (@tc.TimeCodeID)</option>
-                                                            }
-                                                        </select>
-                                                    </label>
-                                                </div>
-                                                <div>
-                                                    <label>Access group (code) (this cardholder's company only):
+                                                    <label>Access code (this cardholder's company only):
                                                         <select @bind="_arAccessGroupId">
                                                             <option value="">-- none --</option>
                                                             @foreach (var ag in _accessGroupsForCompany)
                                                             {
                                                                 <option value="@ag.AccessGroupID">@ag.AccessGroupDescription (@ag.AccessGroupID)</option>
-                                                            }
-                                                        </select>
-                                                    </label>
-                                                </div>
-                                                <div>
-                                                    <label>Reader:
-                                                        <select @bind="_arReaderId">
-                                                            <option value="">-- none --</option>
-                                                            @foreach (var rd in _readersForCompany)
-                                                            {
-                                                                <option value="@rd.DeviceID">@rd.DeviceDescription (@rd.DeviceID)</option>
                                                             }
                                                         </select>
                                                     </label>
@@ -246,6 +249,28 @@ else if (_searched)
                                                     </label>
                                                     <text>&nbsp;or enter an ID directly (no full list exists - AMAG's API has no method to list reader group definitions, only edit them): </text>
                                                     <input type="number" @bind="_arReaderGroupIdManual" />
+                                                </div>
+                                                <div>
+                                                    <label>Reader:
+                                                        <select @bind="_arReaderId">
+                                                            <option value="">-- none --</option>
+                                                            @foreach (var rd in _readersForCompany)
+                                                            {
+                                                                <option value="@rd.DeviceID">@rd.DeviceDescription (@rd.DeviceID)</option>
+                                                            }
+                                                        </select>
+                                                    </label>
+                                                </div>
+                                                <div>
+                                                    <label>Time code (this cardholder's company only):
+                                                        <select @bind="_arTimeCodeId">
+                                                            <option value="">-- none --</option>
+                                                            @foreach (var tc in _timeCodesForCompany)
+                                                            {
+                                                                <option value="@tc.TimeCodeID">@tc.TimeCodeDescription (@tc.TimeCodeID)</option>
+                                                            }
+                                                        </select>
+                                                    </label>
                                                 </div>
                                                 @if (_accessRightsResult is not null)
                                                 {
