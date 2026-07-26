@@ -33,7 +33,7 @@ public record ActivityDto(
     string? CardNumberString,
     WhoDto? Who);
 
-public record CardInfoDto(int CardNumber, string CardNumberString, bool Active, string ActiveDate, string ExpiryDate, string? InactiveComment);
+public record CardInfoDto(int CardNumber, string CardNumberString, bool Active, string ActiveDate, string ExpiryDate, string? InactiveComment, int CustomerCode = 0);
 
 public record CardHolderDto(int CardHolderID, string FirstName, string LastName, int CompanyID, string EmployeeReference, CardInfoDto[] CardInfo);
 
@@ -131,7 +131,8 @@ public record ImportCardInfoRequest(
     DateTime? ActiveDate,
     DateTime? ExpiryDate,
     int? PIN,
-    string? InactiveComment);
+    string? InactiveComment,
+    int CustomerCode = 0);
 
 public record ImportAccessRightRequest(
     int? TimeCodeID,

@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Amag.Symmetry.Web.Models;
 
 namespace Amag.Symmetry.Web.Services;
@@ -15,6 +17,19 @@ public sealed class SymmetryApiClient
 {
     private readonly HttpClient _http;
     private readonly AuthSessionState _session;
+
+    // AMAG's generated XML_ImportDataCardInfo/XML_ImportDataAccessRights types declare several
+    // "optional" fields (PIN, ActiveDate, ExpiryDate, etc.) as non-nullable int/DateTime, not
+    // int?/DateTime? - sending a literal JSON null for one (as our int?/DateTime? request DTOs
+    // naturally do when unset) makes ASP.NET Core's model binder throw before the request ever
+    // reaches the endpoint handler, let alone AMAG. Omitting null properties entirely instead
+    // lets those fields fall back to their type default (0 / DateTime.MinValue), matching what
+    // the WinForms sample app in the manual does when a field isn't being set. Found live
+    // 2026-07-25: the first-ever live add_cardholder attempt failed with exactly this JSON error.
+    private static readonly JsonSerializerOptions ImportRequestJsonOptions = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
 
     public SymmetryApiClient(HttpClient http, AuthSessionState session)
     {
@@ -235,7 +250,7 @@ public sealed class SymmetryApiClient
     {
         SyncAuthHeaders();
         var body = new ImportCardHolderDocumentRequest(ImportDataImmediately: true, CardHolderImportData: [request]);
-        var response = await _http.PostAsJsonAsync("/api/cardholders/import?confirm=true", body);
+        var response = await _http.PostAsJsonAsync("/api/cardholders/import?confirm=true", body, ImportRequestJsonOptions);
         if (!response.IsSuccessStatusCode)
         {
             var problem = await response.Content.ReadFromJsonAsync<ProblemDetailsDto>();
@@ -244,12 +259,62 @@ public sealed class SymmetryApiClient
 
         var result = await response.Content.ReadFromJsonAsync<ImportCardHolderStatusDocumentDto>();
         var status = result?.CardHolderImportDataStatus?.FirstOrDefault();
-        if (status is not null && !status.ImportResult.Equals("ImportSuccessful", StringComparison.OrdinalIgnoreCase))
+        if (status is null || status.ImportResult.Equals("ImportSuccessful", StringComparison.OrdinalIgnoreCase))
         {
-            return (false, result, status.ImportResultDescription ?? status.ImportResult);
+            return (true, result, null);
         }
 
-        return (true, result, null);
+        // "ImportRecord" is AMAG's neutral/echo default (enImportRecordResult value 0) - NOT a
+        // real error code like the many specific named ones (CardAlreadyExists, InvalidCompanyID,
+        // MoreThanOneCustomerCode, etc). Confirmed live 2026-07-25 both ways: one request reporting
+        // this (description "Waiting Import") had actually succeeded; another reporting the exact
+        // same thing had actually failed with "MoreThanOneCustomerCode" once checked via the
+        // deferred status endpoint. AMAG's synchronous response here genuinely doesn't validate in
+        // real time for this request type - poll the deferred status a few times (bounded, see
+        // PollForDefinitiveStatusAsync) rather than guess either way after a single check.
+        if (status.ImportResult.Equals("ImportRecord", StringComparison.OrdinalIgnoreCase) && result?.BatchReference is not null)
+        {
+            var deferredStatus = await PollForDefinitiveStatusAsync(result.BatchReference, request.ImportRequest);
+            if (deferredStatus is not null)
+            {
+                return deferredStatus.ImportResult.Equals("ImportSuccessful", StringComparison.OrdinalIgnoreCase)
+                    ? (true, result, null)
+                    : (false, result, deferredStatus.ImportResultDescription ?? deferredStatus.ImportResult);
+            }
+
+            // Still inconclusive even after the full bounded retry budget - can't confirm either way.
+            return (true, result, status.ImportResultDescription ?? status.ImportResult);
+        }
+
+        return (false, result, status.ImportResultDescription ?? status.ImportResult);
+    }
+
+    public async Task<ImportCardHolderStatusDocumentDto?> GetImportCardHolderDataStatusAsync(string batchReference)
+    {
+        SyncAuthHeaders();
+        return await _http.GetFromJsonAsync<ImportCardHolderStatusDocumentDto>($"/api/imports/cardholder-status?batchReference={Uri.EscapeDataString(batchReference)}");
+    }
+
+    // Hard-bounded: exactly 4 attempts, increasing delays, ~15s total wall-clock time - this can
+    // never hang or loop indefinitely. If AMAG still hasn't resolved the batch to a definitive
+    // result (anything other than "ImportRecord") within that budget, this gives up and returns
+    // null so the caller can report "still inconclusive" honestly rather than block forever.
+    private static readonly int[] PollDelaysMs = [2000, 3000, 5000, 5000];
+
+    private async Task<ImportCardHolderStatusDto?> PollForDefinitiveStatusAsync(string batchReference, string importRequest)
+    {
+        foreach (var delayMs in PollDelaysMs)
+        {
+            await Task.Delay(delayMs);
+            var deferred = await GetImportCardHolderDataStatusAsync(batchReference);
+            var deferredStatus = deferred?.CardHolderImportDataStatus?.FirstOrDefault(s => s.ImportRequest.Equals(importRequest, StringComparison.OrdinalIgnoreCase));
+            if (deferredStatus is not null && !deferredStatus.ImportResult.Equals("ImportRecord", StringComparison.OrdinalIgnoreCase))
+            {
+                return deferredStatus;
+            }
+        }
+
+        return null;
     }
 
     public async Task<LastReaderDto?> GetLastReaderUsedForCardHolderAsync(int cardHolderId)

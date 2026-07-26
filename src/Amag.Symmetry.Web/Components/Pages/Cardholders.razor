@@ -94,7 +94,7 @@ else if (_searched)
     <p>@FilteredCardHolders.Length result(s).</p>
     <table>
         <thead>
-            <tr><th>ID</th><th>First Name</th><th>Last Name</th><th>Employee Ref</th><th>Company</th><th></th></tr>
+            <tr><th>ID</th><th>First Name</th><th>Last Name</th><th>Employee Ref</th><th>Company</th><th>Card(s)</th><th></th></tr>
         </thead>
         <tbody>
             @foreach (var ch in FilteredCardHolders)
@@ -105,6 +105,15 @@ else if (_searched)
                     <td>@ch.LastName</td>
                     <td>@ch.EmployeeReference</td>
                     <td>@CompanyName(ch.CompanyID)</td>
+                    <td>
+                        @* Card number alone is NOT unique across customer codes - a search by card
+                           number can match several unrelated real people (confirmed live 2026-07-25).
+                           Always show customer code here so the right row can be picked with confidence. *@
+                        @foreach (var card in ch.CardInfo)
+                        {
+                            <div>@card.CardNumberString (cc @card.CustomerCode) @(card.Active ? "" : "- inactive")</div>
+                        }
+                    </td>
                     <td>
                         <button type="button" class="link-button" @onclick="() => ShowDetailAsync(ch)">Details</button>
                         <text> | </text>
@@ -126,7 +135,7 @@ else if (_searched)
                                     @foreach (var card in ch.CardInfo)
                                     {
                                         <li>
-                                            @card.CardNumberString — @(card.Active ? "active" : "inactive") (active from @card.ActiveDate, expires @card.ExpiryDate)
+                                            @card.CardNumberString (customer code @card.CustomerCode) — @(card.Active ? "active" : "inactive") (active from @card.ActiveDate, expires @card.ExpiryDate)
                                             @if (!card.Active && !string.IsNullOrEmpty(card.InactiveComment))
                                             {
                                                 <text> - reason: @card.InactiveComment</text>
@@ -137,6 +146,10 @@ else if (_searched)
                                             </button>
                                             <text> | </text>
                                             <button type="button" class="link-button" @onclick="() => ShowAccessRightsFormAsync(ch, card)">Access Rights</button>
+                                            <text> | </text>
+                                            <button type="button" class="link-button" disabled="@(_refreshingCardHolderId == ch.CardHolderID)" @onclick="() => RefreshCardHolderAsync(ch, card)">
+                                                @(_refreshingCardHolderId == ch.CardHolderID ? "Refreshing..." : "Refresh")
+                                            </button>
                                         </li>
 
                                         @if (_toggleTarget is not null && _toggleTarget.Value.CardHolder.CardHolderID == ch.CardHolderID && _toggleTarget.Value.Card.CardNumber == card.CardNumber)
@@ -169,7 +182,13 @@ else if (_searched)
                                             <li class="grant-access-confirm">
                                                 <strong>Access rights for card @card.CardNumberString</strong>
 
-                                                <p><strong>Current access:</strong></p>
+                                                <p>
+                                                    <strong>Current access:</strong>
+                                                    <text> </text>
+                                                    <button type="button" class="link-button" disabled="@(_refreshingCardHolderId == ch.CardHolderID)" @onclick="() => RefreshCardHolderAsync(ch, card)">
+                                                        @(_refreshingCardHolderId == ch.CardHolderID ? "Refreshing..." : "Refresh")
+                                                    </button>
+                                                </p>
                                                 @if (_loadingCurrentAccess)
                                                 {
                                                     <p><em>Loading...</em></p>
@@ -413,6 +432,7 @@ else if (_searched)
     private bool _submittingAccessRights;
     private (bool Success, string Message)? _accessRightsResult;
     private bool _loadingCurrentAccess;
+    private int? _refreshingCardHolderId;
     private CardHolderAccessDto? _currentAccess;
     private TimeCodeDto[] _timeCodes = [];
     private AccessGroupDto[] _accessGroups = [];
@@ -557,13 +577,23 @@ else if (_searched)
                 EmployeeReference: _newEmployeeReference,
                 CompanyID: _newCompanyId,
                 AssignDefaultBadge: true,
-                ImportDataCardInfo: [new ImportCardInfoRequest(_newCardNumber, _newActiveDate, _newExpiryDate, null, null)],
+                ImportDataCardInfo: [new ImportCardInfoRequest(_newCardNumber, _newActiveDate, _newExpiryDate, null, null, _newCustomerCode)],
                 ImportDataAccessRights: null);
 
             var (success, result, error) = await Api.SubmitCardHolderImportAsync(request);
-            _addCardholderResult = success
-                ? (true, AppendBatchReference($"Added {_newFirstName} {_newLastName} with card {_newCardNumber}.", result))
-                : (false, $"Could not add cardholder: {error}");
+            if (!success)
+            {
+                _addCardholderResult = (false, $"Could not add cardholder: {error}");
+                return;
+            }
+
+            var message = AppendBatchReference($"Added {_newFirstName} {_newLastName} with card {_newCardNumber}.", result);
+            if (error is not null)
+            {
+                message += await ConfirmCardExistsSuffixAsync(_newCardNumber, _newCustomerCode);
+            }
+
+            _addCardholderResult = (true, message);
         }
         catch (Exception ex)
         {
@@ -603,13 +633,23 @@ else if (_searched)
                 EmployeeReference: cardHolder.EmployeeReference,
                 CompanyID: cardHolder.CompanyID,
                 AssignDefaultBadge: true,
-                ImportDataCardInfo: [new ImportCardInfoRequest(_addCardNumber, _addCardActiveDate, _addCardExpiryDate, null, null)],
+                ImportDataCardInfo: [new ImportCardInfoRequest(_addCardNumber, _addCardActiveDate, _addCardExpiryDate, null, null, _addCardCustomerCode)],
                 ImportDataAccessRights: null);
 
             var (success, result, error) = await Api.SubmitCardHolderImportAsync(request);
-            _addCardResult = success
-                ? (true, AppendBatchReference($"Added card {_addCardNumber} to {cardHolder.FirstName} {cardHolder.LastName}.", result))
-                : (false, $"Could not add card: {error}");
+            if (!success)
+            {
+                _addCardResult = (false, $"Could not add card: {error}");
+                return;
+            }
+
+            var message = AppendBatchReference($"Added card {_addCardNumber} to {cardHolder.FirstName} {cardHolder.LastName}.", result);
+            if (error is not null)
+            {
+                message += await ConfirmCardExistsSuffixAsync(_addCardNumber, _addCardCustomerCode);
+            }
+
+            _addCardResult = (true, message);
         }
         catch (Exception ex)
         {
@@ -649,13 +689,24 @@ else if (_searched)
                 EmployeeReference: cardHolder.EmployeeReference,
                 CompanyID: cardHolder.CompanyID,
                 AssignDefaultBadge: false,
-                ImportDataCardInfo: [new ImportCardInfoRequest(card.CardNumber, null, null, null, card.Active ? _toggleReason : null)],
+                ImportDataCardInfo: [new ImportCardInfoRequest(card.CardNumber, null, null, null, card.Active ? _toggleReason : null, card.CustomerCode)],
                 ImportDataAccessRights: null);
 
             var (success, result, error) = await Api.SubmitCardHolderImportAsync(request);
-            _toggleResult = success
-                ? (true, AppendBatchReference($"Card {card.CardNumberString} is now {(card.Active ? "inactive" : "active")}.", result))
-                : (false, $"Could not update card status: {error}");
+            if (!success)
+            {
+                _toggleResult = (false, $"Could not update card status: {error}");
+            }
+            else
+            {
+                var message = AppendBatchReference($"Card {card.CardNumberString} is now {(card.Active ? "inactive" : "active")}.", result);
+                if (error is not null)
+                {
+                    message += " Note: AMAG's immediate response did not definitively confirm this outcome - verify independently (re-search the card) before relying on it.";
+                }
+
+                _toggleResult = (true, message);
+            }
         }
         catch (Exception ex)
         {
@@ -674,6 +725,67 @@ else if (_searched)
         string.IsNullOrEmpty(result?.BatchReference)
             ? message
             : $"{message} (Batch reference: {result.BatchReference} - independently re-checkable via GET /api/imports/cardholder-status?batchReference={result.BatchReference})";
+
+    // For Add Cardholder/Add Card specifically, an inconclusive ImportResult can be resolved with
+    // certainty by independently re-checking whether the card now really exists and is active -
+    // the same ground-truth check already used for the pre-flight duplicate guard, just inverted.
+    private async Task<string> ConfirmCardExistsSuffixAsync(int cardNumber, int customerCode)
+    {
+        var confirmed = await Api.HasActiveCardWithNumberAsync(cardNumber, customerCode);
+        return confirmed
+            ? " AMAG's immediate response was inconclusive, but an independent follow-up search confirms the card now exists and is active."
+            : " AMAG's immediate response was inconclusive AND a follow-up search could not yet confirm the card exists - verify manually before assuming this worked.";
+    }
+
+    // Re-fetches this one cardholder's real current state (card active/inactive status, and - if
+    // the Access Rights panel is open for this card - its current access rights) rather than
+    // trusting whatever the last mutating call's own response said. Directly addresses what today's
+    // live testing found: AMAG's synchronous import response can't always be trusted, so seeing the
+    // actual post-change state via an independent read is the only way to really know.
+    private async Task RefreshCardHolderAsync(CardHolderDto cardHolder, CardInfoDto card)
+    {
+        _refreshingCardHolderId = cardHolder.CardHolderID;
+        var isAccessRightsOpenForThisCard = _accessRightsTarget?.CardHolder.CardHolderID == cardHolder.CardHolderID && _accessRightsTarget?.Card.CardNumber == card.CardNumber;
+        if (isAccessRightsOpenForThisCard)
+        {
+            _loadingCurrentAccess = true;
+        }
+
+        try
+        {
+            var refreshed = (await Api.SearchCardHoldersAsync("SEARCH_BY_LF_CARDHOLDER", cardHolder.CardHolderID.ToString(), pageSize: 1)).FirstOrDefault();
+            if (refreshed is not null)
+            {
+                var index = Array.FindIndex(_cardHolders, c => c.CardHolderID == cardHolder.CardHolderID);
+                if (index >= 0)
+                {
+                    _cardHolders[index] = refreshed;
+                }
+            }
+
+            if (isAccessRightsOpenForThisCard)
+            {
+                _currentAccess = await Api.GetCardHolderAccessRightsAsync(cardHolder.CardHolderID);
+                var refreshedCard = refreshed?.CardInfo.FirstOrDefault(ci => ci.CardNumber == card.CardNumber);
+                if (refreshed is not null && refreshedCard is not null)
+                {
+                    _accessRightsTarget = (refreshed, refreshedCard);
+                }
+
+                var readerGroups = new List<CardAccessReaderGroupDto>(_currentAccess?.ReaderGroups ?? []);
+                foreach (var ag in _currentAccess?.AccessGroups ?? [])
+                {
+                    readerGroups.AddRange(ag.ReaderGroups ?? []);
+                }
+                _knownReaderGroups = readerGroups.GroupBy(rg => rg.ReaderGroupID).Select(g => g.First()).ToArray();
+            }
+        }
+        finally
+        {
+            _refreshingCardHolderId = null;
+            _loadingCurrentAccess = false;
+        }
+    }
 
     private async Task ShowAccessRightsFormAsync(CardHolderDto cardHolder, CardInfoDto card)
     {
@@ -746,13 +858,24 @@ else if (_searched)
                 EmployeeReference: cardHolder.EmployeeReference,
                 CompanyID: cardHolder.CompanyID,
                 AssignDefaultBadge: false,
-                ImportDataCardInfo: [new ImportCardInfoRequest(card.CardNumber, null, null, null, null)],
+                ImportDataCardInfo: [new ImportCardInfoRequest(card.CardNumber, null, null, null, null, card.CustomerCode)],
                 ImportDataAccessRights: [accessRight]);
 
             var (success, result, error) = await Api.SubmitCardHolderImportAsync(request);
-            _accessRightsResult = success
-                ? (true, AppendBatchReference(grant ? "Access right granted." : "Access right removed.", result))
-                : (false, $"Could not update access rights: {error}");
+            if (!success)
+            {
+                _accessRightsResult = (false, $"Could not update access rights: {error}");
+            }
+            else
+            {
+                var message = AppendBatchReference(grant ? "Access right granted." : "Access right removed.", result);
+                if (error is not null)
+                {
+                    message += " Note: AMAG's immediate response did not definitively confirm this outcome - verify independently (re-open this card's Access Rights) before relying on it.";
+                }
+
+                _accessRightsResult = (true, message);
+            }
         }
         catch (Exception ex)
         {

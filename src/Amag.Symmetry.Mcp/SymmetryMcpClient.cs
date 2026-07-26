@@ -1,5 +1,7 @@
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using ModelContextProtocol;
 
 namespace Amag.Symmetry.Mcp;
@@ -240,9 +242,20 @@ public sealed class SymmetryMcpClient
         return await response.Content.ReadFromJsonAsync<T>();
     }
 
+    // WhenWritingNull: AMAG's generated import types declare several "optional" fields (PIN,
+    // ActiveDate, ExpiryDate, etc.) as non-nullable int/DateTime, not int?/DateTime? - sending a
+    // literal JSON null for one (as our int?/DateTime? request DTOs naturally do when unset)
+    // makes ASP.NET Core's model binder throw before the request reaches the endpoint handler,
+    // let alone AMAG. Omitting null properties entirely lets those fields fall back to their type
+    // default instead. Found live 2026-07-25 via the first-ever live add_cardholder attempt.
+    private static readonly JsonSerializerOptions PostJsonOptions = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
     private async Task<T?> PostAsync<T>(string url, object body)
     {
-        using var response = await _http.PostAsJsonAsync(url, body);
+        using var response = await _http.PostAsJsonAsync(url, body, PostJsonOptions);
         await EnsureSuccessOrThrowAsync(response);
         return await response.Content.ReadFromJsonAsync<T>();
     }
