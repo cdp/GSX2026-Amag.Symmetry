@@ -51,7 +51,7 @@ else if (_searched)
     }
     <table>
         <thead>
-            <tr><th>When</th><th>Where</th><th>Company</th><th>Condition</th><th>Priority</th><th>Who</th><th>Tenant</th></tr>
+            <tr><th>When</th><th>Where</th><th>Company</th><th>Condition</th><th>Priority</th><th>Who</th><th>Tenant</th><th>Card</th></tr>
         </thead>
         <tbody>
             @foreach (var a in FilteredActivities)
@@ -64,6 +64,12 @@ else if (_searched)
                     <td>@a.Priority</td>
                     <td>@(a.Who is { FirstName.Length: > 0 } or { LastName.Length: > 0 } ? $"{a.Who!.FirstName} {a.Who.LastName}" : "")</td>
                     <td>@Tenant(a)</td>
+                    <td>
+                        @if (a.CardNumber > 0)
+                        {
+                            <a href="@CardInfoLink(a)">@a.CardNumberString</a>
+                        }
+                    </td>
                 </tr>
             }
         </tbody>
@@ -95,6 +101,12 @@ else if (_searched)
 
     private ActivityDto[] FilteredActivities =>
         CompanyFilter.SelectedCompanyId is null ? _activities : _activities.Where(a => a.CompanyID == CompanyFilter.SelectedCompanyId).ToArray();
+
+    // Links out to the Cardholders page rather than duplicating its search/detail/mutation UI here -
+    // Cardholders auto-runs the search and expands the matching card's detail (including the
+    // active/inactive toggle and access-rights actions) when it sees these query params.
+    private static string CardInfoLink(ActivityDto a) =>
+        $"/cardholders?searchMethod=SEARCH_BY_LF_CARDNUMBER&searchText={Uri.EscapeDataString(a.CardNumberString ?? a.CardNumber.ToString())}&autoSearch=true";
 
     // AMAG tags each activity record with its own TimeZoneCode (e.g. "PDT") rather than encoding an
     // offset directly on the timestamp - read from the actual data instead of assuming a fixed zone,

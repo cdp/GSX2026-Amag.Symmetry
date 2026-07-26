@@ -182,13 +182,74 @@ public sealed class SymmetryApiClient
         return results?.FirstOrDefault();
     }
 
-    public async Task<CardHolderDto[]> SearchCardHoldersAsync(string searchMethod, string? argument, int pageSize = 50)
+    // Shows what a card can currently access, before granting/removing anything - uses the same
+    // IncludeCardAccessRights flag and SEARCH_BY_LF_CARDHOLDER method already verified live for the
+    // MCP check_cardholder_access_to_company tool.
+    public async Task<CardHolderAccessDto?> GetCardHolderAccessRightsAsync(int cardHolderId)
     {
         SyncAuthHeaders();
-        var body = new CardHolderSearchRequest(searchMethod, argument is null ? [] : [argument], IncludeCardData: true, UsePagination: true, PageSize: pageSize);
+        var body = new CardHolderSearchRequest("SEARCH_BY_LF_CARDHOLDER", [cardHolderId.ToString()], IncludeCardData: false, UsePagination: true, PageSize: 1, IncludeCardAccessRights: true);
+        var response = await _http.PostAsJsonAsync("/api/cardholders/search", body);
+        response.EnsureSuccessStatusCode();
+        var results = await response.Content.ReadFromJsonAsync<CardHolderAccessDto[]>();
+        return results?.FirstOrDefault();
+    }
+
+    public async Task<CardHolderDto[]> SearchCardHoldersAsync(string searchMethod, string? argument, int pageSize = 50, string cardStatus = "All")
+    {
+        SyncAuthHeaders();
+        var body = new CardHolderSearchRequest(searchMethod, argument is null ? [] : [argument], IncludeCardData: true, UsePagination: true, PageSize: pageSize, SearchCardStatus: cardStatus);
         var response = await _http.PostAsJsonAsync("/api/cardholders/search", body);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<CardHolderDto[]>() ?? [];
+    }
+
+    // Safety check required before any card-add operation, per explicit instruction: never let a
+    // new/added card silently collide with an existing ACTIVE card sharing the same card number and
+    // customer/facility code (the same two values AMAG's own SEARCH_BY_LF_CARDNUMBER search method
+    // takes as its two Arguments - see the manual's enSearchMethod table). SearchCardStatus: Active
+    // means only an active match counts as a collision; a card number reused after the original was
+    // made inactive is fine.
+    public async Task<bool> HasActiveCardWithNumberAsync(int cardNumber, int customerCode)
+    {
+        SyncAuthHeaders();
+        var body = new CardHolderSearchRequest(
+            "SEARCH_BY_LF_CARDNUMBER",
+            [cardNumber.ToString(), customerCode.ToString()],
+            IncludeCardData: true,
+            UsePagination: true,
+            PageSize: 10,
+            SearchCardStatus: "Active");
+        var response = await _http.PostAsJsonAsync("/api/cardholders/search", body);
+        response.EnsureSuccessStatusCode();
+        var results = await response.Content.ReadFromJsonAsync<CardHolderDto[]>() ?? [];
+        return results.Any(c => c.CardInfo.Any(ci => ci.Active && ci.CardNumber == cardNumber));
+    }
+
+    // Wraps G4TImportCardHolderData (POST /api/cardholders/import) - the single method behind
+    // add-cardholder, add-card, activate/deactivate, and grant/remove access rights. See
+    // docs/live-verification-checklist.md for the field-mapping research and current live-test
+    // status. ImportDataImmediately: true so the change applies right away rather than waiting for
+    // Symmetry's next scheduled import pass.
+    public async Task<(bool Success, ImportCardHolderStatusDocumentDto? Result, string? Error)> SubmitCardHolderImportAsync(ImportCardHolderRequest request)
+    {
+        SyncAuthHeaders();
+        var body = new ImportCardHolderDocumentRequest(ImportDataImmediately: true, CardHolderImportData: [request]);
+        var response = await _http.PostAsJsonAsync("/api/cardholders/import?confirm=true", body);
+        if (!response.IsSuccessStatusCode)
+        {
+            var problem = await response.Content.ReadFromJsonAsync<ProblemDetailsDto>();
+            return (false, null, problem?.Detail ?? $"HTTP {(int)response.StatusCode}");
+        }
+
+        var result = await response.Content.ReadFromJsonAsync<ImportCardHolderStatusDocumentDto>();
+        var status = result?.CardHolderImportDataStatus?.FirstOrDefault();
+        if (status is not null && !status.ImportResult.Equals("ImportSuccessful", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, result, status.ImportResultDescription ?? status.ImportResult);
+        }
+
+        return (true, result, null);
     }
 
     public async Task<LastReaderDto?> GetLastReaderUsedForCardHolderAsync(int cardHolderId)

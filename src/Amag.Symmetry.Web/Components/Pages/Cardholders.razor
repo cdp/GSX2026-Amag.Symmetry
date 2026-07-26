@@ -8,6 +8,54 @@
 <h1>Cardholders</h1>
 
 <div>
+    <button type="button" @onclick="() => _showAddCardholderForm = !_showAddCardholderForm">
+        @(_showAddCardholderForm ? "Cancel" : "Add New Cardholder")
+    </button>
+</div>
+
+@if (_showAddCardholderForm)
+{
+    <div class="grant-access-confirm">
+        <strong>Add a new cardholder</strong>
+        <p>This creates a new person and their first card in Symmetry - a real, physical access credential on a live production system.</p>
+        <div>
+            <label>Company:
+                <select @bind="_newCompanyId">
+                    <option value="0">-- select --</option>
+                    @foreach (var c in _companyNames)
+                    {
+                        <option value="@c.Key">@c.Value (@c.Key)</option>
+                    }
+                </select>
+            </label>
+        </div>
+        <div><label>First name: <input type="text" @bind="_newFirstName" /></label></div>
+        <div><label>Last name: <input type="text" @bind="_newLastName" /></label></div>
+        <div><label>Employee reference: <input type="text" @bind="_newEmployeeReference" /></label></div>
+        <div><label>Card number: <input type="number" @bind="_newCardNumber" /></label></div>
+        <div><label>Customer/facility code: <input type="number" @bind="_newCustomerCode" /></label></div>
+        <div><label>Active date: <input type="date" @bind="_newActiveDate" /></label></div>
+        <div><label>Expiry date: <input type="date" @bind="_newExpiryDate" /></label></div>
+
+        @if (_addCardholderDuplicateWarning is not null)
+        {
+            <p class="status-error">@_addCardholderDuplicateWarning</p>
+        }
+        @if (_addCardholderResult is not null)
+        {
+            <p class="@(_addCardholderResult.Value.Success ? "status-ok" : "status-error")">@_addCardholderResult.Value.Message</p>
+        }
+
+        <div>
+            <button type="button" class="danger-button" disabled="@_addingCardholder" @onclick="SubmitAddCardholderAsync">
+                @(_addingCardholder ? "Submitting..." : "Yes, add this cardholder")
+            </button>
+            <button type="button" class="link-button" @onclick="() => _showAddCardholderForm = false">Cancel</button>
+        </div>
+    </div>
+}
+
+<div>
     <label>
         Search by:
         <select @bind="_searchMethod">
@@ -17,6 +65,18 @@
         </select>
     </label>
     <input type="text" placeholder="Search text" @bind="_searchText" @bind:event="oninput" />
+    <label>
+        Card status:
+        <select @bind="_cardStatus">
+            <option value="All">All</option>
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+            <option value="ForcedInactive">Forced inactive</option>
+            <option value="Expired">Expired</option>
+            <option value="Lost">Lost</option>
+            <option value="NotIssued">Not issued</option>
+        </select>
+    </label>
     <button type="button" @onclick="SearchAsync">Search</button>
 </div>
 <p><em>Symmetry requires a search filter here &mdash; there's no "list all cardholders" mode (matches the manual's guidance against using this as a high-volume/bulk interface).</em></p>
@@ -47,6 +107,8 @@ else if (_searched)
                     <td>@CompanyName(ch.CompanyID)</td>
                     <td>
                         <button type="button" class="link-button" @onclick="() => ShowDetailAsync(ch)">Details</button>
+                        <text> | </text>
+                        <button type="button" class="link-button" @onclick="() => ShowAddCardForm(ch)">Add Card</button>
                     </td>
                 </tr>
                 @if (_selectedCardHolderId == ch.CardHolderID)
@@ -63,9 +125,171 @@ else if (_searched)
                                 <ul>
                                     @foreach (var card in ch.CardInfo)
                                     {
-                                        <li>@card.CardNumberString — @(card.Active ? "active" : "inactive") (active from @card.ActiveDate, expires @card.ExpiryDate)</li>
+                                        <li>
+                                            @card.CardNumberString — @(card.Active ? "active" : "inactive") (active from @card.ActiveDate, expires @card.ExpiryDate)
+                                            @if (!card.Active && !string.IsNullOrEmpty(card.InactiveComment))
+                                            {
+                                                <text> - reason: @card.InactiveComment</text>
+                                            }
+                                            <text> </text>
+                                            <button type="button" class="link-button" @onclick="() => ShowToggleActiveConfirm(ch, card)">
+                                                @(card.Active ? "Set Inactive" : "Set Active")
+                                            </button>
+                                            <text> | </text>
+                                            <button type="button" class="link-button" @onclick="() => ShowAccessRightsFormAsync(ch, card)">Access Rights</button>
+                                        </li>
+
+                                        @if (_toggleTarget is not null && _toggleTarget.Value.CardHolder.CardHolderID == ch.CardHolderID && _toggleTarget.Value.Card.CardNumber == card.CardNumber)
+                                        {
+                                            <li class="grant-access-confirm">
+                                                @if (!card.Active)
+                                                {
+                                                    <strong>Set card @card.CardNumberString active?</strong>
+                                                }
+                                                else
+                                                {
+                                                    <strong>Set card @card.CardNumberString inactive?</strong>
+                                                    <p><label>Reason: <input type="text" @bind="_toggleReason" /></label></p>
+                                                }
+                                                @if (_toggleResult is not null)
+                                                {
+                                                    <p class="@(_toggleResult.Value.Success ? "status-ok" : "status-error")">@_toggleResult.Value.Message</p>
+                                                }
+                                                <div>
+                                                    <button type="button" class="danger-button" disabled="@_togglingActive" @onclick="SubmitToggleActiveAsync">
+                                                        @(_togglingActive ? "Submitting..." : "Yes, confirm")
+                                                    </button>
+                                                    <button type="button" class="link-button" @onclick="() => _toggleTarget = null">Cancel</button>
+                                                </div>
+                                            </li>
+                                        }
+
+                                        @if (_accessRightsTarget is not null && _accessRightsTarget.Value.CardHolder.CardHolderID == ch.CardHolderID && _accessRightsTarget.Value.Card.CardNumber == card.CardNumber)
+                                        {
+                                            <li class="grant-access-confirm">
+                                                <strong>Access rights for card @card.CardNumberString</strong>
+
+                                                <p><strong>Current access:</strong></p>
+                                                @if (_loadingCurrentAccess)
+                                                {
+                                                    <p><em>Loading...</em></p>
+                                                }
+                                                else if (_currentAccess is null)
+                                                {
+                                                    <p><em>(none found, or could not load)</em></p>
+                                                }
+                                                else
+                                                {
+                                                    <ul>
+                                                        @foreach (var ag in _currentAccess.AccessGroups ?? [])
+                                                        {
+                                                            <li>Access group: @ag.AccessGroupDescription (@ag.AccessGroupID) @(ag.Enabled && ag.Valid ? "" : "- disabled/invalid")</li>
+                                                        }
+                                                        @foreach (var rg in _currentAccess.ReaderGroups ?? [])
+                                                        {
+                                                            <li>Reader group: @rg.ReaderGroupDescription (@rg.ReaderGroupID) @(rg.Enabled && rg.Valid ? "" : "- disabled/invalid")</li>
+                                                        }
+                                                        @foreach (var r in _currentAccess.Readers ?? [])
+                                                        {
+                                                            <li>Reader: @r.ReaderDescription (@r.ReaderID) @(r.Enabled && r.Valid ? "" : "- disabled/invalid")</li>
+                                                        }
+                                                        @if ((_currentAccess.AccessGroups?.Length ?? 0) == 0 && (_currentAccess.ReaderGroups?.Length ?? 0) == 0 && (_currentAccess.Readers?.Length ?? 0) == 0)
+                                                        {
+                                                            <li><em>(no current access rights found)</em></li>
+                                                        }
+                                                    </ul>
+                                                }
+
+                                                <p>Granting or removing below is a standing change on a live production system - not a momentary action.</p>
+                                                <div>
+                                                    <label>Time code (this cardholder's company only):
+                                                        <select @bind="_arTimeCodeId">
+                                                            <option value="">-- none --</option>
+                                                            @foreach (var tc in _timeCodesForCompany)
+                                                            {
+                                                                <option value="@tc.TimeCodeID">@tc.TimeCodeDescription (@tc.TimeCodeID)</option>
+                                                            }
+                                                        </select>
+                                                    </label>
+                                                </div>
+                                                <div>
+                                                    <label>Access group (code) (this cardholder's company only):
+                                                        <select @bind="_arAccessGroupId">
+                                                            <option value="">-- none --</option>
+                                                            @foreach (var ag in _accessGroupsForCompany)
+                                                            {
+                                                                <option value="@ag.AccessGroupID">@ag.AccessGroupDescription (@ag.AccessGroupID)</option>
+                                                            }
+                                                        </select>
+                                                    </label>
+                                                </div>
+                                                <div>
+                                                    <label>Reader:
+                                                        <select @bind="_arReaderId">
+                                                            <option value="">-- none --</option>
+                                                            @foreach (var rd in _readersForCompany)
+                                                            {
+                                                                <option value="@rd.DeviceID">@rd.DeviceDescription (@rd.DeviceID)</option>
+                                                            }
+                                                        </select>
+                                                    </label>
+                                                </div>
+                                                <div>
+                                                    <label>Reader group:
+                                                        <select @bind="_arReaderGroupId">
+                                                            <option value="">-- none --</option>
+                                                            @foreach (var rg in _knownReaderGroups)
+                                                            {
+                                                                <option value="@rg.ReaderGroupID">@rg.ReaderGroupDescription (@rg.ReaderGroupID)</option>
+                                                            }
+                                                        </select>
+                                                    </label>
+                                                    <text>&nbsp;or enter an ID directly (no full list exists - AMAG's API has no method to list reader group definitions, only edit them): </text>
+                                                    <input type="number" @bind="_arReaderGroupIdManual" />
+                                                </div>
+                                                @if (_accessRightsResult is not null)
+                                                {
+                                                    <p class="@(_accessRightsResult.Value.Success ? "status-ok" : "status-error")">@_accessRightsResult.Value.Message</p>
+                                                }
+                                                <div>
+                                                    <button type="button" class="danger-button" disabled="@_submittingAccessRights" @onclick="() => SubmitAccessRightsAsync(grant: true)">
+                                                        @(_submittingAccessRights ? "Submitting..." : "Yes, grant this access")
+                                                    </button>
+                                                    <button type="button" class="danger-button" disabled="@_submittingAccessRights" @onclick="() => SubmitAccessRightsAsync(grant: false)">
+                                                        Yes, remove this access
+                                                    </button>
+                                                    <button type="button" class="link-button" @onclick="() => _accessRightsTarget = null">Cancel</button>
+                                                </div>
+                                            </li>
+                                        }
                                     }
                                 </ul>
+                            }
+
+                            @if (_addCardTarget?.CardHolderID == ch.CardHolderID)
+                            {
+                                <div class="grant-access-confirm">
+                                    <strong>Add a card to @ch.FirstName @ch.LastName</strong>
+                                    <p>This assumes Symmetry matches the existing person by name + employee reference rather than creating a duplicate - verify carefully after submitting.</p>
+                                    <div><label>Card number: <input type="number" @bind="_addCardNumber" /></label></div>
+                                    <div><label>Customer/facility code: <input type="number" @bind="_addCardCustomerCode" /></label></div>
+                                    <div><label>Active date: <input type="date" @bind="_addCardActiveDate" /></label></div>
+                                    <div><label>Expiry date: <input type="date" @bind="_addCardExpiryDate" /></label></div>
+                                    @if (_addCardDuplicateWarning is not null)
+                                    {
+                                        <p class="status-error">@_addCardDuplicateWarning</p>
+                                    }
+                                    @if (_addCardResult is not null)
+                                    {
+                                        <p class="@(_addCardResult.Value.Success ? "status-ok" : "status-error")">@_addCardResult.Value.Message</p>
+                                    }
+                                    <div>
+                                        <button type="button" class="danger-button" disabled="@_addingCard" @onclick="() => SubmitAddCardAsync(ch)">
+                                            @(_addingCard ? "Submitting..." : "Yes, add this card")
+                                        </button>
+                                        <button type="button" class="link-button" @onclick="() => _addCardTarget = null">Cancel</button>
+                                    </div>
+                                </div>
                             }
 
                             <strong>Last activity</strong>
@@ -93,8 +317,24 @@ else if (_searched)
 }
 
 @code {
+    // Populated from the query string when linked here from the Activity page's "Card" column
+    // (e.g. /cardholders?searchMethod=SEARCH_BY_LF_CARDNUMBER&searchText=20692860&autoSearch=true) -
+    // reuses this page's own search/detail/mutation UI instead of duplicating it on Activity.
+    [SupplyParameterFromQuery(Name = "searchMethod")]
+    [Parameter]
+    public string? QuerySearchMethod { get; set; }
+
+    [SupplyParameterFromQuery(Name = "searchText")]
+    [Parameter]
+    public string? QuerySearchText { get; set; }
+
+    [SupplyParameterFromQuery(Name = "autoSearch")]
+    [Parameter]
+    public bool? QueryAutoSearch { get; set; }
+
     private string _searchMethod = "SEARCH_BY_LF_LASTNAME";
     private string _searchText = "";
+    private string _cardStatus = "All";
     private CardHolderDto[] _cardHolders = [];
     private bool _loading;
     private bool _searched;
@@ -108,6 +348,54 @@ else if (_searched)
     private LastReaderDto? _lastReader;
     private AntiPassbackZoneDto? _antiPassbackZone;
 
+    // Add cardholder
+    private bool _showAddCardholderForm;
+    private int _newCompanyId;
+    private string _newFirstName = "";
+    private string _newLastName = "";
+    private string _newEmployeeReference = "";
+    private int _newCardNumber;
+    private int _newCustomerCode;
+    private DateTime _newActiveDate = DateTime.Today;
+    private DateTime _newExpiryDate = DateTime.Today.AddYears(1);
+    private bool _addingCardholder;
+    private string? _addCardholderDuplicateWarning;
+    private (bool Success, string Message)? _addCardholderResult;
+
+    // Add card to existing cardholder
+    private CardHolderDto? _addCardTarget;
+    private int _addCardNumber;
+    private int _addCardCustomerCode;
+    private DateTime _addCardActiveDate = DateTime.Today;
+    private DateTime _addCardExpiryDate = DateTime.Today.AddYears(1);
+    private bool _addingCard;
+    private string? _addCardDuplicateWarning;
+    private (bool Success, string Message)? _addCardResult;
+
+    // Toggle card active/inactive
+    private (CardHolderDto CardHolder, CardInfoDto Card)? _toggleTarget;
+    private string _toggleReason = "";
+    private bool _togglingActive;
+    private (bool Success, string Message)? _toggleResult;
+
+    // Access rights grant/remove
+    private (CardHolderDto CardHolder, CardInfoDto Card)? _accessRightsTarget;
+    private int? _arTimeCodeId;
+    private int? _arAccessGroupId;
+    private int? _arReaderId;
+    private int? _arReaderGroupId;
+    private int? _arReaderGroupIdManual;
+    private bool _submittingAccessRights;
+    private (bool Success, string Message)? _accessRightsResult;
+    private bool _loadingCurrentAccess;
+    private CardHolderAccessDto? _currentAccess;
+    private TimeCodeDto[] _timeCodes = [];
+    private AccessGroupDto[] _accessGroups = [];
+    private TimeCodeDto[] _timeCodesForCompany = [];
+    private AccessGroupDto[] _accessGroupsForCompany = [];
+    private DeviceDto[] _readersForCompany = [];
+    private CardAccessReaderGroupDto[] _knownReaderGroups = [];
+
     private CardHolderDto[] FilteredCardHolders =>
         CompanyFilter.SelectedCompanyId is null ? _cardHolders : _cardHolders.Where(c => c.CompanyID == CompanyFilter.SelectedCompanyId).ToArray();
 
@@ -115,7 +403,10 @@ else if (_searched)
     {
         try
         {
-            _companyNames = await Api.GetCompanyNamesAsync();
+            var systemInfo = await Api.GetSystemInfoAsync();
+            _companyNames = systemInfo?.Companies.ToDictionary(c => c.CompanyID, c => c.CompanyDescription) ?? [];
+            _timeCodes = systemInfo?.TimeCodes ?? [];
+            _accessGroups = systemInfo?.AccessGroups ?? [];
         }
         catch
         {
@@ -123,6 +414,22 @@ else if (_searched)
         }
 
         CompanyFilter.Changed += OnCompanyFilterChanged;
+
+        if (QueryAutoSearch == true && !string.IsNullOrEmpty(QuerySearchText))
+        {
+            _searchMethod = QuerySearchMethod ?? "SEARCH_BY_LF_CARDNUMBER";
+            _searchText = QuerySearchText;
+            await SearchAsync();
+
+            // A card-number search normally matches exactly one person - auto-expand their detail
+            // (including the active/inactive toggle and access-rights actions) rather than making
+            // the user click "Details" again after following the link from Activity.
+            var match = _cardHolders.FirstOrDefault();
+            if (match is not null)
+            {
+                await ShowDetailAsync(match);
+            }
+        }
     }
 
     // Unlike Devices/Alarms/Activity (which load a broad dataset up front), this page only
@@ -159,7 +466,7 @@ else if (_searched)
         _selectedCardHolderId = null;
         try
         {
-            _cardHolders = await Api.SearchCardHoldersAsync(_searchMethod, _searchText);
+            _cardHolders = await Api.SearchCardHoldersAsync(_searchMethod, _searchText, cardStatus: _cardStatus);
             _searched = true;
         }
         catch (Exception ex)
@@ -195,6 +502,240 @@ else if (_searched)
         finally
         {
             _detailLoading = false;
+        }
+    }
+
+    private async Task SubmitAddCardholderAsync()
+    {
+        _addingCardholder = true;
+        _addCardholderDuplicateWarning = null;
+        _addCardholderResult = null;
+        try
+        {
+            if (_newCompanyId <= 0)
+            {
+                _addCardholderResult = (false, "Select a company first.");
+                return;
+            }
+
+            if (await Api.HasActiveCardWithNumberAsync(_newCardNumber, _newCustomerCode))
+            {
+                _addCardholderDuplicateWarning = $"An active card already exists with number {_newCardNumber} / customer code {_newCustomerCode} - refusing to add a duplicate. Choose a different card number or deactivate the existing one first.";
+                return;
+            }
+
+            var request = new ImportCardHolderRequest(
+                ImportRequest: "AddCard",
+                LastName: _newLastName,
+                FirstName: _newFirstName,
+                InitLet: null,
+                EmployeeReference: _newEmployeeReference,
+                CompanyID: _newCompanyId,
+                AssignDefaultBadge: true,
+                ImportDataCardInfo: [new ImportCardInfoRequest(_newCardNumber, _newActiveDate, _newExpiryDate, null, null)],
+                ImportDataAccessRights: null);
+
+            var (success, result, error) = await Api.SubmitCardHolderImportAsync(request);
+            _addCardholderResult = success
+                ? (true, AppendBatchReference($"Added {_newFirstName} {_newLastName} with card {_newCardNumber}.", result))
+                : (false, $"Could not add cardholder: {error}");
+        }
+        catch (Exception ex)
+        {
+            _addCardholderResult = (false, $"Could not add cardholder: {ex.Message}");
+        }
+        finally
+        {
+            _addingCardholder = false;
+        }
+    }
+
+    private void ShowAddCardForm(CardHolderDto cardHolder)
+    {
+        _addCardTarget = _addCardTarget?.CardHolderID == cardHolder.CardHolderID ? null : cardHolder;
+        _addCardResult = null;
+        _addCardDuplicateWarning = null;
+    }
+
+    private async Task SubmitAddCardAsync(CardHolderDto cardHolder)
+    {
+        _addingCard = true;
+        _addCardDuplicateWarning = null;
+        _addCardResult = null;
+        try
+        {
+            if (await Api.HasActiveCardWithNumberAsync(_addCardNumber, _addCardCustomerCode))
+            {
+                _addCardDuplicateWarning = $"An active card already exists with number {_addCardNumber} / customer code {_addCardCustomerCode} - refusing to add a duplicate.";
+                return;
+            }
+
+            var request = new ImportCardHolderRequest(
+                ImportRequest: "AddCard",
+                LastName: cardHolder.LastName,
+                FirstName: cardHolder.FirstName,
+                InitLet: null,
+                EmployeeReference: cardHolder.EmployeeReference,
+                CompanyID: cardHolder.CompanyID,
+                AssignDefaultBadge: true,
+                ImportDataCardInfo: [new ImportCardInfoRequest(_addCardNumber, _addCardActiveDate, _addCardExpiryDate, null, null)],
+                ImportDataAccessRights: null);
+
+            var (success, result, error) = await Api.SubmitCardHolderImportAsync(request);
+            _addCardResult = success
+                ? (true, AppendBatchReference($"Added card {_addCardNumber} to {cardHolder.FirstName} {cardHolder.LastName}.", result))
+                : (false, $"Could not add card: {error}");
+        }
+        catch (Exception ex)
+        {
+            _addCardResult = (false, $"Could not add card: {ex.Message}");
+        }
+        finally
+        {
+            _addingCard = false;
+        }
+    }
+
+    private void ShowToggleActiveConfirm(CardHolderDto cardHolder, CardInfoDto card)
+    {
+        var isSameTarget = _toggleTarget?.CardHolder.CardHolderID == cardHolder.CardHolderID && _toggleTarget?.Card.CardNumber == card.CardNumber;
+        _toggleTarget = isSameTarget ? null : (cardHolder, card);
+        _toggleReason = "";
+        _toggleResult = null;
+    }
+
+    private async Task SubmitToggleActiveAsync()
+    {
+        if (_toggleTarget is null)
+        {
+            return;
+        }
+
+        var (cardHolder, card) = _toggleTarget.Value;
+        _togglingActive = true;
+        _toggleResult = null;
+        try
+        {
+            var request = new ImportCardHolderRequest(
+                ImportRequest: card.Active ? "MakeCardInactive" : "MakeCardActive",
+                LastName: cardHolder.LastName,
+                FirstName: cardHolder.FirstName,
+                InitLet: null,
+                EmployeeReference: cardHolder.EmployeeReference,
+                CompanyID: cardHolder.CompanyID,
+                AssignDefaultBadge: false,
+                ImportDataCardInfo: [new ImportCardInfoRequest(card.CardNumber, null, null, null, card.Active ? _toggleReason : null)],
+                ImportDataAccessRights: null);
+
+            var (success, result, error) = await Api.SubmitCardHolderImportAsync(request);
+            _toggleResult = success
+                ? (true, AppendBatchReference($"Card {card.CardNumberString} is now {(card.Active ? "inactive" : "active")}.", result))
+                : (false, $"Could not update card status: {error}");
+        }
+        catch (Exception ex)
+        {
+            _toggleResult = (false, $"Could not update card status: {ex.Message}");
+        }
+        finally
+        {
+            _togglingActive = false;
+        }
+    }
+
+    // AMAG generates a BatchReference for every import call, independently re-checkable later via
+    // GET /api/imports/cardholder-status?batchReference=... (wraps G4TGetImportCardHolderDataStatus) -
+    // the XML-API equivalent of the SQL import-status table lookup, surfaced here so it isn't lost.
+    private static string AppendBatchReference(string message, ImportCardHolderStatusDocumentDto? result) =>
+        string.IsNullOrEmpty(result?.BatchReference)
+            ? message
+            : $"{message} (Batch reference: {result.BatchReference} - independently re-checkable via GET /api/imports/cardholder-status?batchReference={result.BatchReference})";
+
+    private async Task ShowAccessRightsFormAsync(CardHolderDto cardHolder, CardInfoDto card)
+    {
+        var isSameTarget = _accessRightsTarget?.CardHolder.CardHolderID == cardHolder.CardHolderID && _accessRightsTarget?.Card.CardNumber == card.CardNumber;
+        _accessRightsTarget = isSameTarget ? null : (cardHolder, card);
+        _arTimeCodeId = null;
+        _arAccessGroupId = null;
+        _arReaderId = null;
+        _arReaderGroupId = null;
+        _arReaderGroupIdManual = null;
+        _accessRightsResult = null;
+        _currentAccess = null;
+        _knownReaderGroups = [];
+
+        if (isSameTarget)
+        {
+            return;
+        }
+
+        _loadingCurrentAccess = true;
+        try
+        {
+            _currentAccess = await Api.GetCardHolderAccessRightsAsync(cardHolder.CardHolderID);
+            _readersForCompany = await Api.GetDevicesAsync("READER_DEVICE");
+            _readersForCompany = _readersForCompany.Where(d => d.CompanyID == cardHolder.CompanyID).ToArray();
+
+            // Time codes/access groups are company-specific in AMAG - scope the dropdowns to this
+            // cardholder's own company so a wrong-company ID can't be picked, same as readers above.
+            _timeCodesForCompany = _timeCodes.Where(tc => tc.CompanyID == cardHolder.CompanyID).ToArray();
+            _accessGroupsForCompany = _accessGroups.Where(ag => ag.CompanyID == cardHolder.CompanyID).ToArray();
+
+            // No AMAG method lists reader group definitions (only edits them) - the best available
+            // source is whatever reader groups already show up in this card's own access breakdown.
+            var readerGroups = new List<CardAccessReaderGroupDto>(_currentAccess?.ReaderGroups ?? []);
+            foreach (var ag in _currentAccess?.AccessGroups ?? [])
+            {
+                readerGroups.AddRange(ag.ReaderGroups ?? []);
+            }
+            _knownReaderGroups = readerGroups.GroupBy(rg => rg.ReaderGroupID).Select(g => g.First()).ToArray();
+        }
+        catch
+        {
+            _currentAccess = null;
+        }
+        finally
+        {
+            _loadingCurrentAccess = false;
+        }
+    }
+
+    private async Task SubmitAccessRightsAsync(bool grant)
+    {
+        if (_accessRightsTarget is null)
+        {
+            return;
+        }
+
+        var (cardHolder, card) = _accessRightsTarget.Value;
+        _submittingAccessRights = true;
+        _accessRightsResult = null;
+        try
+        {
+            var effectiveReaderGroupId = _arReaderGroupIdManual ?? _arReaderGroupId;
+            var accessRight = new ImportAccessRightRequest(_arTimeCodeId, _arAccessGroupId, _arReaderId, effectiveReaderGroupId, null);
+            var request = new ImportCardHolderRequest(
+                ImportRequest: grant ? "ModifyCardAccessRights" : "RemoveCardSingleAccessRight",
+                LastName: cardHolder.LastName,
+                FirstName: cardHolder.FirstName,
+                InitLet: null,
+                EmployeeReference: cardHolder.EmployeeReference,
+                CompanyID: cardHolder.CompanyID,
+                AssignDefaultBadge: false,
+                ImportDataCardInfo: [new ImportCardInfoRequest(card.CardNumber, null, null, null, null)],
+                ImportDataAccessRights: [accessRight]);
+
+            var (success, result, error) = await Api.SubmitCardHolderImportAsync(request);
+            _accessRightsResult = success
+                ? (true, AppendBatchReference(grant ? "Access right granted." : "Access right removed.", result))
+                : (false, $"Could not update access rights: {error}");
+        }
+        catch (Exception ex)
+        {
+            _accessRightsResult = (false, $"Could not update access rights: {ex.Message}");
+        }
+        finally
+        {
+            _submittingAccessRights = false;
         }
     }
 }

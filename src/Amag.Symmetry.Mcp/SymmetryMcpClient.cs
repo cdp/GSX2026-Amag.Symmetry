@@ -100,10 +100,49 @@ public sealed class SymmetryMcpClient
         return new ActivitySearchResultDto(filtered.ToArray(), truncated);
     }
 
-    public async Task<CardHolderDto[]> SearchCardHoldersAsync(string searchMethod, string? argument, int pageSize = 50)
+    public async Task<CardHolderDto[]> SearchCardHoldersAsync(string searchMethod, string? argument, int pageSize = 50, string cardStatus = "All")
     {
-        var body = new CardHolderSearchRequest(searchMethod, argument is null ? [] : [argument], IncludeCardData: true, UsePagination: true, PageSize: pageSize);
+        var body = new CardHolderSearchRequest(searchMethod, argument is null ? [] : [argument], IncludeCardData: true, UsePagination: true, PageSize: pageSize, SearchCardStatus: cardStatus);
         return await PostAsync<CardHolderDto[]>("/api/cardholders/search", body) ?? [];
+    }
+
+    // Full, unfiltered access breakdown (every Access Group/Reader Group/Reader, not narrowed to one
+    // company like CheckCardholderAccessToCompanyAsync) - meant to be checked before granting or
+    // removing access, so the caller can see what's already there.
+    public async Task<CardHolderAccessDto[]> GetCardHolderCurrentAccessAsync(string searchMethod, string searchText, int pageSize = 50)
+    {
+        var body = new CardHolderSearchRequest(searchMethod, [searchText], IncludeCardData: false, UsePagination: true, PageSize: pageSize, IncludeCardAccessRights: true);
+        return await PostAsync<CardHolderAccessDto[]>("/api/cardholders/search", body) ?? [];
+    }
+
+    // Safety check required before any card-add operation, per explicit instruction: never let a
+    // new/added card silently collide with an existing ACTIVE card sharing the same card number and
+    // customer/facility code (the same two values AMAG's own SEARCH_BY_LF_CARDNUMBER search method
+    // takes as its two Arguments). SearchCardStatus: Active means only an active match counts as a
+    // collision - a card number reused after the original was made inactive is fine.
+    public async Task<bool> HasActiveCardWithNumberAsync(int cardNumber, int customerCode)
+    {
+        var body = new CardHolderSearchRequest(
+            "SEARCH_BY_LF_CARDNUMBER",
+            [cardNumber.ToString(), customerCode.ToString()],
+            IncludeCardData: true,
+            UsePagination: true,
+            PageSize: 10,
+            SearchCardStatus: "Active");
+        var results = await PostAsync<CardHolderDto[]>("/api/cardholders/search", body) ?? [];
+        return results.Any(c => c.CardInfo.Any(ci => ci.Active && ci.CardNumber == cardNumber));
+    }
+
+    // Wraps G4TImportCardHolderData (POST /api/cardholders/import) - the single method behind
+    // add-cardholder, add-card, activate/deactivate, and grant/remove access rights. See
+    // docs/live-verification-checklist.md for the field-mapping research and current live-test
+    // status. ImportDataImmediately: true so the change applies right away rather than waiting for
+    // Symmetry's next scheduled import pass. Returns the per-record result rather than throwing on a
+    // business-logic failure (e.g. MandatoryFieldsMissing) - only a transport/HTTP failure throws.
+    public async Task<ImportCardHolderStatusDocumentDto?> SubmitCardHolderImportAsync(ImportCardHolderRequest request)
+    {
+        var body = new ImportCardHolderDocumentRequest(ImportDataImmediately: true, CardHolderImportData: [request]);
+        return await PostAsync<ImportCardHolderStatusDocumentDto>("/api/cardholders/import?confirm=true", body);
     }
 
     public async Task<CardholderCompanyAccessDto[]> CheckCardholderAccessToCompanyAsync(string searchMethod, string searchText, int companyId, int pageSize = 50)
@@ -162,6 +201,11 @@ public sealed class SymmetryMcpClient
     public async Task<SystemInfoDto?> GetSystemInfoAsync()
     {
         return await GetAsync<SystemInfoDto>("/api/system/info");
+    }
+
+    public async Task<ImportCardHolderStatusDocumentDto?> GetImportCardHolderDataStatusAsync(string batchReference)
+    {
+        return await GetAsync<ImportCardHolderStatusDocumentDto>($"/api/imports/cardholder-status?batchReference={Uri.EscapeDataString(batchReference)}");
     }
 
     // Live-verified 2026-07-23 against a real reader (15821 Ventura - Gym Door, deviceID 331) -

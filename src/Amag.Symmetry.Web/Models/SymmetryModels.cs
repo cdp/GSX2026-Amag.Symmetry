@@ -25,7 +25,16 @@ public record SystemParametersDto(string SystemStartDate, string SystemEndDate, 
 
 public record CompanyDto(int CompanyID, string CompanyDescription);
 
-public record SystemInfoDto(VersionDto[] Versions, SystemParametersDto Parameters, CompanyDto[] Companies);
+public record TimeCodeDto(int TimeCodeID, string TimeCodeDescription, int CompanyID);
+
+public record AccessGroupDto(int AccessGroupID, string AccessGroupDescription, int CompanyID);
+
+public record SystemInfoDto(
+    VersionDto[] Versions,
+    SystemParametersDto Parameters,
+    CompanyDto[] Companies,
+    TimeCodeDto[]? TimeCodes = null,
+    AccessGroupDto[]? AccessGroups = null);
 
 public record ActivityDto(
     int CardHolderID,
@@ -36,6 +45,8 @@ public record ActivityDto(
     int Priority,
     string When,
     string? TimeZoneCode,
+    int CardNumber,
+    string? CardNumberString,
     WhoDto? Who);
 
 public record ActivityDocumentDto(ActivityDto[] Activities, string? Bookmark);
@@ -44,7 +55,7 @@ public record PersonalDataEntryDto(string Data, int PersonalDataID);
 
 public record CardHolderPersonalDataDto(int CardHolderID, int CompanyID, PersonalDataEntryDto[]? PersonalData);
 
-public record CardInfoDto(string CardNumberString, bool Active, string ActiveDate, string ExpiryDate);
+public record CardInfoDto(int CardNumber, string CardNumberString, bool Active, string ActiveDate, string ExpiryDate, string? InactiveComment);
 
 public record CardHolderDto(int CardHolderID, string FirstName, string LastName, int CompanyID, string EmployeeReference, CardInfoDto[] CardInfo);
 
@@ -70,7 +81,29 @@ public record CardHolderSearchRequest(
     bool IncludeCardData,
     bool UsePagination,
     int PageSize,
-    bool IncludePersonalData = false);
+    bool IncludePersonalData = false,
+    string SearchCardStatus = "All",
+    bool IncludeCardAccessRights = false);
+
+public record CardAccessReaderDto(int ReaderID, string ReaderDescription, int CompanyID, bool Enabled, bool Valid);
+
+public record CardAccessReaderGroupDto(int ReaderGroupID, string ReaderGroupDescription, int CompanyID, bool Enabled, bool Valid);
+
+public record CardAccessGroupEntryDto(
+    int AccessGroupID,
+    string AccessGroupDescription,
+    int CompanyID,
+    bool Enabled,
+    bool Valid,
+    CardAccessReaderDto[]? Readers,
+    CardAccessReaderGroupDto[]? ReaderGroups);
+
+public record CardHolderAccessDto(
+    int CardHolderID,
+    int CompanyID,
+    CardAccessGroupEntryDto[]? AccessGroups,
+    CardAccessReaderGroupDto[]? ReaderGroups,
+    CardAccessReaderDto[]? Readers);
 
 public record VerifyLicenseRequest(string License);
 
@@ -87,3 +120,50 @@ public record SendDeviceCommandRequest(
     int TailStructureNumber,
     int Value1,
     string Value2);
+
+// Field names below match AMAG's XML_ImportDataCardHolderDocument/XML_ImportDataCardHolder/
+// XML_ImportDataCardInfo/XML_ImportDataAccessRights/XML_ImportDataCardHolderStatusDocument schema
+// exactly (see the manual, "G4TImportCardHolderData", pages 83-100) so JSON binds correctly against
+// /api/cardholders/import, which accepts the raw generated type - only a subset of that type's many
+// optional fields are modeled here, matching what this project's UI/MCP tools actually need.
+public record ImportCardInfoRequest(
+    int CardNumber,
+    DateTime? ActiveDate,
+    DateTime? ExpiryDate,
+    int? PIN,
+    string? InactiveComment);
+
+public record ImportAccessRightRequest(
+    int? TimeCodeID,
+    int? AccessGroupID,
+    int? ReaderID,
+    int? ReaderGroupID,
+    int? AreaID);
+
+public record ImportCardHolderRequest(
+    string ImportRequest,
+    string LastName,
+    string FirstName,
+    string? InitLet,
+    string? EmployeeReference,
+    int CompanyID,
+    bool AssignDefaultBadge,
+    ImportCardInfoRequest[]? ImportDataCardInfo,
+    ImportAccessRightRequest[]? ImportDataAccessRights);
+
+public record ImportCardHolderDocumentRequest(
+    bool ImportDataImmediately,
+    ImportCardHolderRequest[] CardHolderImportData);
+
+public record ImportCardHolderStatusDto(
+    int CompanyID,
+    string? EmployeeReference,
+    string? FirstName,
+    string? LastName,
+    string ImportRequest,
+    string ImportResult,
+    string? ImportResultDescription);
+
+public record ImportCardHolderStatusDocumentDto(
+    string? BatchReference,
+    ImportCardHolderStatusDto[]? CardHolderImportDataStatus);
