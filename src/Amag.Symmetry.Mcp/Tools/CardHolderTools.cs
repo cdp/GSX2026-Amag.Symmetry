@@ -36,6 +36,13 @@ public sealed class CardHolderTools
         return await _client.GetCurrentAntiPassbackZoneAsync(cardHolderId);
     }
 
+    [McpServerTool, Description("Gets a cardholder's filled-in Personal Data fields - the same per-company custom fields shown on the Symmetry System Info page (e.g. Building/Tenant/Suite are common, but the exact set - and even what a given field ID means - varies by company, confirmed live across several). Only returns fields that actually have a value; a cardholder with nothing filled in returns an empty list. Use search_cardholders first to find the CardHolderID.")]
+    public async Task<PersonalDetailEntryDto[]> GetCardholderPersonalData(
+        [Description("The cardholder's numeric ID, from search_cardholders.")] int cardHolderId)
+    {
+        return await _client.GetCardHolderPersonalDataAsync(cardHolderId);
+    }
+
     [McpServerTool, Description("Checks whether a specific, named cardholder has been GRANTED access at a given company/building - not just whether they've used it (compare search_activity for usage history). Reports the exact access group, reader group, or individual reader grant(s) that match, so you can see how access was granted. Use get_system_info first to find the company's ID. This only checks a cardholder you already have a search value for (name/card number/employee ref) - AMAG's API has no way to list every cardholder with access to a company from scratch, so this can't answer \"who has access to <building>\" on its own.")]
     public async Task<CardholderCompanyAccessDto[]> CheckCardholderAccessToCompany(
         [Description("One of: SEARCH_BY_LF_LASTNAME, SEARCH_BY_LF_CARDNUMBER, SEARCH_BY_LF_EMPLOYEEREF.")] string searchMethod,

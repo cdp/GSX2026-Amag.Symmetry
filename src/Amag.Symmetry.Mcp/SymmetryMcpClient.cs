@@ -190,6 +190,35 @@ public sealed class SymmetryMcpClient
         }).ToArray();
     }
 
+    // Mirrors the Web UI's Cardholders page "Personal details" section: joins a cardholder's actual
+    // Personal Data entries (per-company custom fields - Building/Tenant/Suite are common, but the
+    // exact set and even what a given DataTitleID *means* varies by company, confirmed live
+    // 2026-07-27 comparing several companies' title lists side by side) against that company's own
+    // title list, matched by DataTitleID rather than a fixed index. Only returns fields that
+    // actually have a value - a cardholder with nothing filled in returns an empty array. A
+    // PersonalDataID with no matching title for that company (seen live - not every value in the
+    // data has a defined title on this installation) falls back to "Field {id}" rather than
+    // dropping it silently.
+    public async Task<PersonalDetailEntryDto[]> GetCardHolderPersonalDataAsync(int cardHolderId)
+    {
+        var body = new CardHolderSearchRequest("SEARCH_BY_LF_CARDHOLDER", [cardHolderId.ToString()], IncludeCardData: false, UsePagination: true, PageSize: 1, IncludePersonalData: true);
+        var results = await PostAsync<CardHolderPersonalDataDto[]>("/api/cardholders/search", body) ?? [];
+        var cardHolder = results.FirstOrDefault();
+        if (cardHolder?.PersonalData is null || cardHolder.PersonalData.Length == 0)
+        {
+            return [];
+        }
+
+        var titles = await GetAsync<PersonalDataTitleDto[]>($"/api/system/info/personal-data-titles?companyId={cardHolder.CompanyID}&visitors=false") ?? [];
+
+        return cardHolder.PersonalData
+            .Where(p => !string.IsNullOrWhiteSpace(p.Data))
+            .Select(p => new PersonalDetailEntryDto(
+                titles.FirstOrDefault(t => t.DataTitleID == p.PersonalDataID)?.DataTitle ?? $"Field {p.PersonalDataID}",
+                p.Data))
+            .ToArray();
+    }
+
     public async Task<LastReaderDto?> GetLastReaderUsedForCardHolderAsync(int cardHolderId)
     {
         return await GetAsync<LastReaderDto>($"/api/cardholders/{cardHolderId}/last-reader");

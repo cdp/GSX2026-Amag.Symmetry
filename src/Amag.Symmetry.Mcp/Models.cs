@@ -77,7 +77,16 @@ public record CardHolderSearchRequest(
     bool UsePagination,
     int PageSize,
     bool IncludeCardAccessRights = false,
+    bool IncludePersonalData = false,
     string SearchCardStatus = "All");
+
+public record PersonalDataEntryDto(string Data, int PersonalDataID);
+
+public record CardHolderPersonalDataDto(int CardHolderID, int CompanyID, string FirstName, string LastName, PersonalDataEntryDto[]? PersonalData);
+
+public record PersonalDataTitleDto(int DataTitleID, string DataTitle, string FieldType, bool Mandatory);
+
+public record PersonalDetailEntryDto(string Title, string Value);
 
 public record CardAccessReaderDto(int ReaderID, string ReaderDescription, int CompanyID, bool Enabled, bool Valid);
 

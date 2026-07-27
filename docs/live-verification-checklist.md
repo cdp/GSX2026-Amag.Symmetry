@@ -31,7 +31,7 @@ One row per SOAP method exposed by `smsXMLWebService` (45 total, confirmed direc
 | G4TGetAdminTypes | SystemInfo | Read-only | bundled in `GET /api/system/info` | 2026-07-22 | Success |
 | G4TGetCommandTypes | SystemInfo | Read-only | bundled in `GET /api/system/info` | 2026-07-22 | Success |
 | G4TGetAlarmActivityCategory | SystemInfo | Read-only | bundled in `GET /api/system/info` | 2026-07-23 | Success |
-| G4TGetPersonalDataTitles | SystemInfo | Read-only | `GET /api/system/info/personal-data-titles` | 2026-07-23 | Success |
+| G4TGetPersonalDataTitles | SystemInfo | Read-only | `GET /api/system/info/personal-data-titles`, also joined into the Web UI's Cardholders "Personal details" section and the MCP tool `get_cardholder_personal_data` (both 2026-07-27) | 2026-07-27 | Success — confirmed live across companies 1/12/41/52/55/67 that both the field set and what a given `DataTitleID` means vary per company (id 3 is "Access Code Name" for company 1 but "Vehicle Make" for company 67), so per-company (not fixed-index) title matching is required |
 | G4TGetCommands | SystemInfo | Read-only | `GET /api/devices/{id}/commands` | 2026-07-23 | Success — real per-device command list returned |
 | G4TGetCurrentAntiPassbackZone | SystemInfo | Read-only | `GET /api/cardholders/{id}/antipassback-zone/current` | 2026-07-23 | Success |
 | G4TGetImportRecordRequests | SystemInfo | Read-only | `GET /api/imports/record-requests` | 2026-07-23 | Success |
@@ -154,3 +154,15 @@ User report while actively using their own separately-started dev server instanc
 - The active-tab indicator no longer uses `disabled` (reads as broken next to a slow search) - both tab buttons stay clickable; the active one is bold+underlined instead (`ActiveTabStyle(View)`). Verified live: styling correctly toggles between the two buttons as the view switches, `disabled` is `false` on both at all times.
 
 `dotnet test`: 43/43 passing. The user's own live dev-server instance was left untouched/unrebuilt during this fix, per the above - they'll see these changes on their next rebuild/restart.
+
+## MCP: get_cardholder_personal_data added, 2026-07-27
+
+Mirrors the Web UI's Cardholders "Personal details" feature (added the same day, above): `CardHolderTools.GetCardholderPersonalData(cardHolderId)` calls a new `SymmetryMcpClient.GetCardHolderPersonalDataAsync`, which fetches the cardholder via `SEARCH_BY_LF_CARDHOLDER` with `IncludePersonalData: true` (the Mcp project's own `CardHolderSearchRequest` didn't have that flag - added it, matching the Web project's copy) and joins the result against that cardholder's company's title list, same "Field {id}" fallback and non-empty-only filter as the Web UI.
+
+**Real incident during verification (not a code bug)**: rebuilding after this change hit the exact same `dotnet run`-vs-locked-exe problem documented earlier the same day, except this time the locking process was Claude Desktop itself (`Claude.exe`), confirmed by checking the locked exe's parent process ID - the user had reopened Claude Desktop after the earlier config fix, and it was live-running the `amag-symmetry` connection. Asked the user before killing an active session; user said to proceed. Killed Claude Desktop, rebuilt cleanly, then verified via a native PowerShell-launched process (bypassing a Python-subprocess chain that itself hit an unrelated sandbox socket restriction, `SocketException 10106`, ruled out by confirming the same call worked fine via `curl` and via PowerShell in the same environment):
+
+- `tools/list` includes `get_cardholder_personal_data`.
+- Real call against cardHolderId 89455 (Aaron Smith, company 67) returns `[{"title":"Building","value":"1100 Glendon Ave"},{"title":"Tenant","value":"L.E.K. Consulting LLC"}]` - identical to the Web UI's result for the same person.
+- Real call against cardHolderId 88840 (Breanna Smith, company 67) correctly includes the untitled-field fallback: `{"title":"Field 6","value":"P///"}` alongside the three real titled fields.
+
+User needs to reopen Claude Desktop to reconnect and see the new tool (expected, matches the existing MCP restart-after-change convention).
