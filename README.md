@@ -130,21 +130,26 @@ Copy the three `publish/*` folders to the target machine (they don't need to kee
 
 `Amag.Symmetry.Mcp` exposes 10 read-only tools (device status, alarms, activity search, cardholder lookups, system info) over stdio, using the official `ModelContextProtocol` C# SDK. It calls `Amag.Symmetry.Api` over HTTP, so **the API must already be running** (`dotnet run --project src/Amag.Symmetry.Api`).
 
-To use it from Claude Code or Claude Desktop, add it to that app's MCP server config:
+First, build it once:
+```powershell
+dotnet build src/Amag.Symmetry.Mcp
+```
+
+To use it from Claude Code or Claude Desktop, add it to that app's MCP server config, pointing `command` directly at the built `.exe` — **not** `dotnet run --project`. `dotnet run` re-triggers a full MSBuild step on every launch, which is slow, fails outright if a previous instance's process still has the output locked (a real failure mode - the launcher silently retries the copy 10 times, then gives up), and can leak build warnings/errors onto stdout, corrupting the JSON-RPC stream the MCP host is trying to read:
 
 ```json
 {
   "mcpServers": {
     "amag-symmetry": {
-      "command": "dotnet",
-      "args": ["run", "--project", "C:\\Users\\cdp\\source\\repos\\Amag.Symmetry\\src\\Amag.Symmetry.Mcp"],
+      "command": "C:\\Users\\cdp\\source\\repos\\Amag.Symmetry\\src\\Amag.Symmetry.Mcp\\bin\\Debug\\net8.0\\Amag.Symmetry.Mcp.exe",
+      "args": [],
       "env": { "AMAG_API_BASE_URL": "http://localhost:5096" }
     }
   }
 }
 ```
 
-Restart Claude Code/Desktop after adding this for the tools to appear.
+Restart Claude Code/Desktop after adding this for the tools to appear. After pulling code changes, rebuild (`dotnet build src/Amag.Symmetry.Mcp`) and restart Claude Code/Desktop again to pick them up — the exe path doesn't change, just its contents.
 
 Credentials work like the Web UI's login, adapted for a single-process server: if `AMAG_MCP_USERNAME`/`AMAG_MCP_PASSWORD` are set in the `env` block above, they're forwarded as the same headers a logged-in Web UI session sends. Left unset, calls use the API's configured default credentials, if any.
 
