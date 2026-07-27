@@ -203,6 +203,21 @@ The report also includes a **Tenant** column, cross-referencing each row's `Card
 
 Per-cardholder lookups run with bounded concurrency (these are independent read-only calls, a different risk profile than the mutating device-command path elsewhere in this project) - configurable via `ActivityReport:TenantLookupConcurrency` in `appsettings.json` (default `5`), but hard-capped at `5` in code regardless of what config says, so a careless config value can't push more concurrent load at this AMAG installation than this project has decided is acceptable. Verified live: dropped a 2-day search's tenant-lookup phase from ~68s (sequential) to ~16s (concurrency 5); confirmed the hard cap actually holds by setting config to `100` and seeing no further speedup.
 
+## Demo mode
+
+`Amag.Symmetry.Api` supports a **demo mode** for showing the app to an audience without exposing real cardholder/company PII or risking a write to the live production system. It's a startup-time-only flag - not runtime-changeable, and nothing is ever persisted to disk:
+
+```powershell
+$env:DemoMode__Enabled = "true"
+dotnet run --project src/Amag.Symmetry.Api
+```
+
+(Or set `"DemoMode": { "Enabled": true }` directly in `appsettings.json`/`appsettings.Development.json` - it defaults to `false`.) The Web UI and MCP server need **no changes at all** to work with it - they only ever see what the API returns.
+
+When enabled:
+- **Every read response has PII scrubbed** - names, card numbers, employee references, company/building/tenant names, and device/reader/door location text are all replaced with consistently-mapped fake data (built from [Bogus](https://github.com/bchavez/Bogus) for realistic variety). The same real value always produces the same fake value for as long as the API process stays up (e.g. a cardholder shows the same fake name everywhere - Cardholders page, Activity log, Alarms), but the whole mapping is in-memory only and resets to entirely different fake values on the next restart. Internal IDs (`CardHolderID`, `DeviceID`, `CompanyID`, `AlarmID`, etc.) are left untouched since other parts of the app rely on them for filtering/linking and they aren't human-identifying on their own.
+- **Every mutating endpoint is hard-blocked**, returning a `403 "Demo mode active"` regardless of `?confirm=true` - AMAG is never called. This is enforced two ways: an `IEndpointFilter` (`DemoModeBlockFilter`) short-circuits before the request handler runs, *and* the three mutation-client interfaces are structurally replaced in DI with implementations that just throw, so the SOAP-calling code is physically absent from the container, not merely blocked by a filter a future endpoint might forget to attach.
+
 ## Safety rails
 
 - Mutating REST endpoints (Phase 3 - device commands, alarm clear/add, cardholder import, access-code/group edits) require an explicit `confirm=true` query parameter; omitting it returns `428 Precondition Required` describing what the call would do instead of executing it.

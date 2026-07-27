@@ -1,4 +1,5 @@
 using System.ServiceModel;
+using Amag.Symmetry.Api.DemoMode;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
@@ -22,6 +23,10 @@ public sealed class SymmetryExceptionHandler : IExceptionHandler
     {
         var (status, title) = exception switch
         {
+            // Should never actually fire - DemoModeBlockFilter catches every mutating request
+            // first. This is only the structural backstop for a future endpoint that forgets it.
+            DemoModeMutationBlockedException =>
+                (StatusCodes.Status403Forbidden, "Demo mode active"),
             FaultException when httpContext.Request.Path.StartsWithSegments("/api/health/auth") =>
                 (StatusCodes.Status401Unauthorized, "Symmetry login failed"),
             FaultException =>

@@ -1,3 +1,4 @@
+using Amag.Symmetry.Api.DemoMode;
 using Amag.Symmetry.Api.ErrorHandling;
 using Amag.Symmetry.Client;
 using Amag.Symmetry.Client.Generated;
@@ -26,6 +27,7 @@ public static class SymmetryMutationEndpoints
             logger.LogInformation("Cleared alarm {AlarmId} with action {AlarmAction}", alarmId, body.AlarmAction);
             return Results.Ok(result);
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("ClearOutstandingAlarm");
 
@@ -35,6 +37,7 @@ public static class SymmetryMutationEndpoints
             logger.LogInformation("Imported {Count} alarm(s) via G4TAddAlarms", body.Length);
             return Results.Ok();
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("AddAlarms");
 
@@ -44,6 +47,7 @@ public static class SymmetryMutationEndpoints
             logger.LogInformation("Imported {Count} alarm(s) via G4TAddAlarmsWithCommandLine", body.Length);
             return Results.Ok();
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("AddAlarmsWithCommandLine");
 
@@ -53,6 +57,7 @@ public static class SymmetryMutationEndpoints
             logger.LogInformation("Imported {Count} alarm(s) via G4TAddExtendedAlarms", body.Length);
             return Results.Ok();
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("AddExtendedAlarms");
 
@@ -62,6 +67,7 @@ public static class SymmetryMutationEndpoints
             logger.LogInformation("Set {Count} alarm activity categor(y/ies)", body.Length);
             return Results.Ok();
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("SetAlarmActivityCategory");
     }
@@ -74,6 +80,7 @@ public static class SymmetryMutationEndpoints
             logger.LogInformation("Submitted cardholder import");
             return Results.Ok(result);
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("ImportCardHolderData");
 
@@ -83,6 +90,7 @@ public static class SymmetryMutationEndpoints
             logger.LogInformation("Edited access code(s)");
             return Results.Ok();
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("EditAccessCode");
 
@@ -92,6 +100,7 @@ public static class SymmetryMutationEndpoints
             logger.LogInformation("Edited floor group(s)");
             return Results.Ok();
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("EditFloorGroup");
 
@@ -101,6 +110,7 @@ public static class SymmetryMutationEndpoints
             logger.LogInformation("Edited reader group(s)");
             return Results.Ok();
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("EditReaderGroup");
 
@@ -110,6 +120,7 @@ public static class SymmetryMutationEndpoints
             logger.LogInformation("Renamed device {DeviceId} to {DeviceName}", deviceId, body.DeviceName);
             return Results.Ok();
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("RenameDevice");
 
@@ -119,6 +130,7 @@ public static class SymmetryMutationEndpoints
             logger.LogInformation("Set antipassback zone for card {CardId} via reader {ReaderId}", cardId, body.ReaderId);
             return Results.Ok();
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("SetCardHolderAntipassbackZone");
 
@@ -128,6 +140,7 @@ public static class SymmetryMutationEndpoints
             logger.LogInformation("Reset antipassback zone to neutral for card {CardId}", cardId);
             return Results.Ok();
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("ResetCardHolderAntipassbackZone");
     }
@@ -153,6 +166,7 @@ public static class SymmetryMutationEndpoints
             logger.LogWarning("Sent {Count} device command(s): {DeviceIds}", body.Length, string.Join(",", body.Select(b => b.DeviceID)));
             return Results.Ok();
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("SendDeviceCommand");
 
@@ -162,6 +176,7 @@ public static class SymmetryMutationEndpoints
             logger.LogWarning("Sent PC door control access command: {Action} for door unit {DoorControlUnitId}", body.DoorControlAction, body.DoorControlUnitID);
             return Results.Ok();
         })
+        .AddEndpointFilter<DemoModeBlockFilter>()
         .AddEndpointFilter<RequireConfirmationFilter>()
         .WithName("SendPCDoorControlAccessCommand");
     }
