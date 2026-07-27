@@ -82,6 +82,7 @@ else
         <label>To: <input type="datetime-local" @bind="_historyTo" /></label>
         <button type="button" @onclick="SearchHistoryAsync">Search</button>
     </div>
+    <p><em>Defaults to the last 8 hours. Time spans longer than about 48 hours can take a noticeably expanded amount of time to search - each page of results is a real round trip to AMAG.</em></p>
 
     if (_historyLoading)
     {
@@ -187,8 +188,8 @@ else
     // on XML_Activity) - confirmed live: a 7-day system-wide search returned 33,964 real alarm-type
     // records, ~1,468 of them with a real card number (Unknown Card / At Wrong Door / Inactive -
     // access-denial alarms), which is what the embedded card link in the Condition column is for.
-    private DateTime _historyFrom = DateTime.Today.AddDays(-7);
-    private DateTime _historyTo = DateTime.Today.AddDays(1).AddSeconds(-1);
+    private DateTime _historyFrom = DateTime.Now.AddHours(-8);
+    private DateTime _historyTo = DateTime.Now;
     private ActivityDto[] _history = [];
     private bool _historyLoading;
     private int _historyProgressPage;
