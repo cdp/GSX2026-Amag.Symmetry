@@ -138,3 +138,19 @@ Also flagged: the Card column added in the round above is redundant, since the c
 - Switching back to "Alarm History" and re-running a 1-day search: table headers `[When, Where, Company, Condition, Priority, Who]` - also no separate Card column. Of 4,460 rows, 66 had a correctly-linked card embedded in the Condition text (sample: "At Wrong Time [21828340]" linking to `searchText=21828340`), 34 correctly left plain (Unknown Card), 4,360 had no card.
 
 `dotnet test` re-run after these changes: 43/43 still passing.
+
+## Alarm history: confirmed a "hang" report was really expected latency + progress indicator added, 2026-07-27
+
+User report while actively using their own separately-started dev server instance: a 7-day (7/19-today) Alarm history search "just sitting there for minutes," plus the disabled "Alarm History" tab button looked greyed-out/broken.
+
+**Investigation, without touching the user's live session** (it was mid-search on their own real dev server instance - killing it to inspect/rebuild would have thrown away real progress, so all checks below were done independently):
+- `curl http://localhost:5096/api/health/auth` while the search was in flight: `200 OK` in 0.44s - the API itself was not deadlocked/thread-starved.
+- Directly timed the identical search (`chain_pages.py`, standalone bookmark-chaining script, bypassing the Web UI entirely): each 5,000-record page took AMAG's own server **5-15 seconds** to return, confirmed across 7 consecutive pages. A 7-day, system-wide, unfiltered search needs ~40+ such pages to exhaust the real volume (previously confirmed at 223,653 total activity records over 7 days) - so several minutes of genuine wait is expected, not a bug.
+- **False lead, self-corrected**: initially suspected the user's specific session might be truly stuck (zero CPU growth on the API process, no new log lines for 20+ minutes). Traced this to inspecting a *stale, already-terminated* log file left over from an earlier dev-server instance this session had itself started and killed - the user's actual live process was never independently observable via logs at all. The direct `chain_pages.py` reproduction above is the only evidence that actually reflects the current, real behavior.
+
+**Fixes shipped** (verified on an isolated build/port - 5247, pointed at the same live API - specifically so as not to disturb the user's own in-progress search on their real instance):
+- `SymmetryApiClient.SearchActivityAllPagesAsync` gained an optional `Action<int,int>? onPageFetched` callback (page number, running record count so far), invoked after each page completes.
+- `Alarms.razor`'s "Searching..." message now shows live progress, e.g. "(page 6 of up to 50, 30,000 record(s) so far - each page is a real round trip to AMAG and can take several seconds)", updated via `InvokeAsync(StateHasChanged)` per page. Verified live: a 2-day search's progress text was captured advancing from "page 1, 5,000 records" through "page 6, 30,000 records" over ~16 real seconds before completing.
+- The active-tab indicator no longer uses `disabled` (reads as broken next to a slow search) - both tab buttons stay clickable; the active one is bold+underlined instead (`ActiveTabStyle(View)`). Verified live: styling correctly toggles between the two buttons as the view switches, `disabled` is `false` on both at all times.
+
+`dotnet test`: 43/43 passing. The user's own live dev-server instance was left untouched/unrebuilt during this fix, per the above - they'll see these changes on their next rebuild/restart.

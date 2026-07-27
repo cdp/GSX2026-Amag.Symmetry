@@ -10,8 +10,8 @@
 <h1>Alarms</h1>
 
 <div style="margin-bottom: 1rem;">
-    <button type="button" @onclick="ShowHistoryView" disabled="@(_view == View.History)">Alarm History</button>
-    <button type="button" @onclick="ShowOutstandingViewAsync" disabled="@(_view == View.Outstanding)">Outstanding Alarms</button>
+    <button type="button" @onclick="ShowHistoryView" style="@ActiveTabStyle(View.History)">Alarm History</button>
+    <button type="button" @onclick="ShowOutstandingViewAsync" style="@ActiveTabStyle(View.Outstanding)">Outstanding Alarms</button>
 </div>
 
 @if (_view == View.Outstanding)
@@ -85,7 +85,13 @@ else
 
     if (_historyLoading)
     {
-        <p>Searching...</p>
+        <p>
+            Searching...
+            @if (_historyProgressPage > 0)
+            {
+                <text> (page @_historyProgressPage of up to @MaxPages, @_historyProgressCount.ToString("N0") record(s) so far - each page is a real round trip to AMAG and can take several seconds)</text>
+            }
+        </p>
     }
     else if (_historyError is not null)
     {
@@ -185,11 +191,19 @@ else
     private DateTime _historyTo = DateTime.Today.AddDays(1).AddSeconds(-1);
     private ActivityDto[] _history = [];
     private bool _historyLoading;
+    private int _historyProgressPage;
+    private int _historyProgressCount;
     private bool _historySearched;
     private bool _historyTruncated;
     private string? _historyError;
     private bool _exporting;
     private string? _exportError;
+
+    // Both tab buttons stay clickable (re-clicking the active one just re-shows/re-fetches that
+    // view, which is harmless) - a plain bold/underline marks which view is active instead of
+    // `disabled`, since a greyed-out button reads as broken, especially next to a slow live search.
+    private string ActiveTabStyle(View view) =>
+        _view == view ? "font-weight: bold; text-decoration: underline;" : "";
 
     private ActivityDto[] FilteredHistory =>
         (CompanyFilter.SelectedCompanyId is null ? _history : _history.Where(a => a.CompanyID == CompanyFilter.SelectedCompanyId))
@@ -272,9 +286,18 @@ else
     {
         _historyLoading = true;
         _historyError = null;
+        _historyProgressPage = 0;
+        _historyProgressCount = 0;
         try
         {
-            (_history, _historyTruncated) = await Api.SearchActivityAllPagesAsync(_historyFrom, _historyTo, cardHolderId: null, maxPages: MaxPages);
+            (_history, _historyTruncated) = await Api.SearchActivityAllPagesAsync(
+                _historyFrom, _historyTo, cardHolderId: null, maxPages: MaxPages,
+                onPageFetched: (page, count) =>
+                {
+                    _historyProgressPage = page;
+                    _historyProgressCount = count;
+                    InvokeAsync(StateHasChanged);
+                });
             _historySearched = true;
         }
         catch (Exception ex)

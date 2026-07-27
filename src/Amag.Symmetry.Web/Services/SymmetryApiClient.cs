@@ -134,7 +134,8 @@ public sealed class SymmetryApiClient
     // since XML_ActivityRequest's field is a non-nullable int (found live 2026-07-27, same root cause
     // as the PIN/ActiveDate/ExpiryDate bug from the cardholder mutation suite).
     public async Task<(ActivityDto[] Activities, bool Truncated)> SearchActivityAllPagesAsync(
-        DateTime from, DateTime to, int? cardHolderId = null, int pageSize = 5000, int maxPages = 50)
+        DateTime from, DateTime to, int? cardHolderId = null, int pageSize = 5000, int maxPages = 50,
+        Action<int, int>? onPageFetched = null)
     {
         SyncAuthHeaders();
         var all = new List<ActivityDto>();
@@ -154,6 +155,7 @@ public sealed class SymmetryApiClient
             }
 
             all.AddRange(doc.Activities);
+            onPageFetched?.Invoke(page + 1, all.Count);
 
             if (doc.Activities.Length < pageSize)
             {
