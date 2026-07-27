@@ -237,3 +237,9 @@ User report: a 7-day (7/19-today) Alarm history search "just sitting there for m
 - **Fix: active-tab button styling.** The "current view" indicator no longer uses `disabled` (which reads as broken, especially next to a slow-running search) - both tab buttons stay clickable, and the active one is marked with bold+underline instead (`ActiveTabStyle(View)`).
 
 Verified live via Playwright against an isolated build/port (5247, pointed at the same already-running API) so as not to disturb the user's own in-progress live search on the real dev instance: button styling correctly toggles bold/underline (never `disabled`) as the active tab changes; a 2-day search's progress text was captured advancing "page 1 ... 5,000 record(s)" through "page 6 ... 30,000 record(s)" over ~16 real seconds before completing. `dotnet test`: 43/43 passing.
+
+## Activity page: default range shortened to 8 hours + slow-range note, 2026-07-27
+
+Asked to add a note on the Activity page that ranges longer than ~48 hours can take a noticeably expanded amount of time (same underlying cause as the Alarm history investigation above - each page is a real multi-second AMAG round trip), and to change the default range. Landed on **8 hours** after a quick iteration (24 hours suggested first, then the user asked for 8 instead). The default is now a genuine rolling window (`DateTime.Now.AddHours(-8)` to `DateTime.Now`), not a calendar-day boundary like the previous `DateTime.Today` default was.
+
+Verified live via Playwright against an isolated build/port (5248, same already-running API, so as not to touch the user's own dev server instance mid-use again): the two date inputs load pre-filled exactly 8.0 hours apart, with the "To" value within a minute of the actual current time; the new note text renders under the date controls. `dotnet test`: 43/43 passing.

@@ -23,6 +23,7 @@
     <label>To: <input type="datetime-local" @bind="_to" /></label>
     <button type="button" @onclick="SearchAsync">Search</button>
 </div>
+<p><em>Defaults to the last 8 hours. Time spans longer than about 48 hours can take a noticeably expanded amount of time to search - each page of results is a real round trip to AMAG.</em></p>
 
 @if (_loading)
 {
@@ -101,8 +102,8 @@ else if (_searched)
     // this AMAG installation harder than this project has decided is acceptable.
     private const int MaxTenantLookupConcurrency = 5;
 
-    private DateTime _from = DateTime.Today;
-    private DateTime _to = DateTime.Today.AddDays(1).AddSeconds(-1);
+    private DateTime _from = DateTime.Now.AddHours(-8);
+    private DateTime _to = DateTime.Now;
     private ActivityDto[] _activities = [];
     private bool _loading;
     private bool _searched;
