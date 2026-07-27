@@ -126,6 +126,16 @@ else if (_searched)
                 {
                     <tr>
                         <td colspan="6">
+                            @if (_personalDetails.Length > 0)
+                            {
+                                <strong>Personal details</strong>
+                                <ul>
+                                    @foreach (var (title, value) in _personalDetails)
+                                    {
+                                        <li>@title: @value</li>
+                                    }
+                                </ul>
+                            }
                             <strong>Cards</strong>
                             @if (ch.CardInfo.Length == 0)
                             {
@@ -401,6 +411,11 @@ else if (_searched)
     private LastReaderDto? _lastReader;
     private AntiPassbackZoneDto? _antiPassbackZone;
 
+    // Personal Data titles are per-company (same as System Info's own display) - cached here so
+    // switching between cardholders at the same company doesn't refetch the title list every time.
+    private Dictionary<int, PersonalDataTitleDto[]> _personalDataTitlesByCompany = [];
+    private (string Title, string Value)[] _personalDetails = [];
+
     // Add cardholder
     private bool _showAddCardholderForm;
     private int _newCompanyId;
@@ -544,10 +559,12 @@ else if (_searched)
         _selectedCardHolderId = cardHolder.CardHolderID;
         _detailLoading = true;
         _detailError = null;
+        _personalDetails = [];
         try
         {
             _lastReader = await Api.GetLastReaderUsedForCardHolderAsync(cardHolder.CardHolderID);
             _antiPassbackZone = await Api.GetCurrentAntiPassbackZoneAsync(cardHolder.CardHolderID);
+            _personalDetails = await LoadPersonalDetailsAsync(cardHolder);
         }
         catch (Exception ex)
         {
@@ -556,6 +573,38 @@ else if (_searched)
         finally
         {
             _detailLoading = false;
+        }
+    }
+
+    // Only the fields that are actually filled in for this specific person - matches the same
+    // per-company title list already shown on the System Info page (matched by DataTitleID, not a
+    // fixed index, same as the Activity page's Tenant lookup). Best-effort: any failure here just
+    // means no personal details show, without blocking the rest of the detail panel (last reader,
+    // antipassback zone) from loading.
+    private async Task<(string Title, string Value)[]> LoadPersonalDetailsAsync(CardHolderDto cardHolder)
+    {
+        try
+        {
+            if (!_personalDataTitlesByCompany.TryGetValue(cardHolder.CompanyID, out var titles))
+            {
+                titles = await Api.GetPersonalDataTitlesAsync(cardHolder.CompanyID, visitors: false);
+                _personalDataTitlesByCompany[cardHolder.CompanyID] = titles;
+            }
+
+            var data = await Api.GetCardHolderPersonalDataAsync(cardHolder.CardHolderID);
+            if (data?.PersonalData is null)
+            {
+                return [];
+            }
+
+            return data.PersonalData
+                .Where(p => !string.IsNullOrWhiteSpace(p.Data))
+                .Select(p => (Title: titles.FirstOrDefault(t => t.DataTitleID == p.PersonalDataID)?.DataTitle ?? $"Field {p.PersonalDataID}", Value: p.Data))
+                .ToArray();
+        }
+        catch
+        {
+            return [];
         }
     }
 
