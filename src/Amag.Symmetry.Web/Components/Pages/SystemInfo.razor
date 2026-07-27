@@ -61,6 +61,7 @@ else if (_info is not null)
     <h2>Personal data titles</h2>
     <div>
         <label>Company: <input type="number" @bind="_personalDataTitlesCompanyId" style="width:5rem" /></label>
+        <span>@CompanyName(_personalDataTitlesCompanyId)</span>
         <label><input type="checkbox" @bind="_personalDataTitlesVisitors" /> Visitors</label>
         <button type="button" @onclick="LoadPersonalDataTitlesAsync">Load</button>
     </div>
@@ -103,6 +104,14 @@ else if (_info is not null)
     private bool _personalDataTitlesVisitors;
     private PersonalDataTitleDto[] _personalDataTitles = [];
     private string? _personalDataTitlesError;
+
+    // Derived from _info.Companies (already loaded for this page) rather than a separate
+    // GetCompanyNamesAsync() call - same "Name (ID)" display convention used elsewhere
+    // (Cardholders, Devices) so a company can be cross-checked between pages.
+    private string CompanyName(int companyId) =>
+        _info?.Companies.FirstOrDefault(c => c.CompanyID == companyId) is { } company
+            ? $"{company.CompanyDescription} ({companyId})"
+            : companyId.ToString();
 
     private string _licenseString = "";
     private (bool Success, string? Error)? _licenseResult;
