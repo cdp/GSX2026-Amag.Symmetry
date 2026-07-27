@@ -73,7 +73,8 @@ public record ActivitySearchRequest(
     DateTime SearchActivityToDateTime,
     bool UsePagination,
     int PageSize,
-    string? Bookmark = null);
+    string? Bookmark = null,
+    int? SearchActivityCardHolderID = null);
 
 public record CardHolderSearchRequest(
     string SearchMethod,

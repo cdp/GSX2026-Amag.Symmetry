@@ -16,7 +16,7 @@ One row per SOAP method exposed by `smsXMLWebService` (45 total, confirmed direc
 | G4TGetOutstandingAlarms | Alarms | Read-only | `GET /api/alarms/outstanding` | 2026-07-22 | Success — large real alarm dataset returned (7,160 alarms observed) |
 | G4TGetOutstandingAlarmsDocument | Alarms | Read-only | `POST /api/alarms/outstanding/document` | 2026-07-23 | Success |
 | G4TGetActivity | Alarms/Activity | Read-only | `POST /api/activity/search` | 2026-07-23 | Success |
-| G4TGetActivityDocument | Alarms/Activity | Read-only | `POST /api/activity/search/document` | 2026-07-23 | Success |
+| G4TGetActivityDocument | Alarms/Activity | Read-only | `POST /api/activity/search/document` | 2026-07-27 | Success. **2026-07-27**: confirmed live that `ActivitySearchMethod: SearchbyCardHolderID` genuinely honors `SearchActivityFromDateTime`/`ToDateTime` together with the CardHolderID filter (not just `SearchfromDate`) - two adjacent-day requests against the same real cardholder (23979, Jason Marsili) returned two completely disjoint result sets, every timestamp correctly within its requested day. Used to add a per-person, date-ranged activity report from the Cardholders page. |
 | G4TGetLastReaderUsedForCardHolder | Alarms/Activity | Read-only | `GET /api/cardholders/{id}/last-reader` | 2026-07-23 | Success |
 | G4TGetLastReadersUsedForCardHolder | Alarms/Activity | Read-only | `GET /api/cardholders/{id}/last-readers` | 2026-07-23 | Success |
 | G4TGetLastCardTransactionsForAReader | Alarms/Activity | Read-only | `GET /api/readers/{id}/transactions/last` | 2026-07-22 | Success |

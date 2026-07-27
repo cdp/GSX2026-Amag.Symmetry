@@ -10,6 +10,14 @@
 
 <h1>Activity Search</h1>
 
+@if (_filterCardHolderId is not null)
+{
+    <p>
+        Showing activity for <strong>@(_filterPersonName ?? $"CardHolderID {_filterCardHolderId}")</strong> only.
+        <a href="/activity">Clear filter</a>
+    </p>
+}
+
 <div>
     <label>From: <input type="datetime-local" @bind="_from" /></label>
     <label>To: <input type="datetime-local" @bind="_to" /></label>
@@ -99,6 +107,25 @@ else if (_searched)
     private bool _loadingTenants;
     private Dictionary<int, string> _tenantByCardHolderId = [];
 
+    // Set when arriving via the Cardholders page's "View Activity" link - narrows the search to one
+    // person server-side (AMAG's own SearchbyCardHolderID method) rather than fetching everything and
+    // filtering client-side like the company filter below does. Confirmed live 2026-07-27 that AMAG
+    // genuinely honors the date range together with this search method.
+    private int? _filterCardHolderId;
+    private string? _filterPersonName;
+
+    [SupplyParameterFromQuery(Name = "cardHolderId")]
+    [Parameter]
+    public int? QueryCardHolderId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "personName")]
+    [Parameter]
+    public string? QueryPersonName { get; set; }
+
+    [SupplyParameterFromQuery(Name = "autoSearch")]
+    [Parameter]
+    public bool? QueryAutoSearch { get; set; }
+
     private ActivityDto[] FilteredActivities =>
         CompanyFilter.SelectedCompanyId is null ? _activities : _activities.Where(a => a.CompanyID == CompanyFilter.SelectedCompanyId).ToArray();
 
@@ -137,6 +164,27 @@ else if (_searched)
         CompanyFilter.Changed += OnCompanyFilterChanged;
     }
 
+    protected override async Task OnInitializedAsync()
+    {
+        if (QueryCardHolderId is null)
+        {
+            return;
+        }
+
+        _filterCardHolderId = QueryCardHolderId;
+        _filterPersonName = QueryPersonName;
+
+        if (QueryAutoSearch == true)
+        {
+            // No date fields come from the link (Cardholders doesn't have date pickers of its own -
+            // this page's date pickers stay the mechanism for adjusting the range afterward) - default
+            // to the last 30 days, a reasonable starting window the user can then widen or narrow here.
+            _from = DateTime.Today.AddDays(-30);
+            _to = DateTime.Today.AddDays(1).AddSeconds(-1);
+            await SearchAsync();
+        }
+    }
+
     private void OnCompanyFilterChanged() => InvokeAsync(StateHasChanged);
 
     public void Dispose() => CompanyFilter.Changed -= OnCompanyFilterChanged;
@@ -148,7 +196,7 @@ else if (_searched)
         _tenantByCardHolderId = [];
         try
         {
-            (_activities, _truncated) = await Api.SearchActivityAllPagesAsync(_from, _to);
+            (_activities, _truncated) = await Api.SearchActivityAllPagesAsync(_from, _to, _filterCardHolderId);
             _searched = true;
         }
         catch (Exception ex)

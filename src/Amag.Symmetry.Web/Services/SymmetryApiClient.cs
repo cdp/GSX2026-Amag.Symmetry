@@ -119,6 +119,11 @@ public sealed class SymmetryApiClient
         return await response.Content.ReadFromJsonAsync<ActivityDto[]>() ?? [];
     }
 
+    // SearchbyCardHolderID - confirmed live 2026-07-27 that AMAG genuinely honors the date-range
+    // fields together with this search method (not just SearchfromDate): two adjacent-day requests
+    // against the same real cardholder returned two disjoint result sets, each entirely within its
+    // requested day. So this is a real server-side filter, not a fetch-everything-then-guess.
+
     // The plain search above silently caps at pageSize (previously always 50) with no way to get
     // more - live testing found a 30-second window alone can return 24 system-wide records, so a
     // single day easily exceeds any reasonable fixed cap and specific buildings' activity can be
@@ -132,16 +137,18 @@ public sealed class SymmetryApiClient
     // degradation up to 20,000/page tested. Per-call overhead dominates, not payload size, so far fewer
     // larger pages is strictly better: same 50-page safety cap now covers 250,000 records instead of
     // 10,000, while completing far faster for the common case that doesn't need every page.
-    public async Task<(ActivityDto[] Activities, bool Truncated)> SearchActivityAllPagesAsync(DateTime from, DateTime to, int pageSize = 5000, int maxPages = 50)
+    public async Task<(ActivityDto[] Activities, bool Truncated)> SearchActivityAllPagesAsync(
+        DateTime from, DateTime to, int? cardHolderId = null, int pageSize = 5000, int maxPages = 50)
     {
         SyncAuthHeaders();
         var all = new List<ActivityDto>();
         string? bookmark = null;
         var truncated = false;
+        var searchMethod = cardHolderId is not null ? "SearchbyCardHolderID" : "SearchfromDate";
 
         for (var page = 0; page < maxPages; page++)
         {
-            var body = new ActivitySearchRequest("SearchfromDate", from, to, true, pageSize, bookmark);
+            var body = new ActivitySearchRequest(searchMethod, from, to, true, pageSize, bookmark, cardHolderId);
             var response = await _http.PostAsJsonAsync("/api/activity/search/document", body);
             response.EnsureSuccessStatusCode();
             var doc = await response.Content.ReadFromJsonAsync<ActivityDocumentDto>();

@@ -118,6 +118,8 @@ else if (_searched)
                         <button type="button" class="link-button" @onclick="() => ShowDetailAsync(ch)">Details</button>
                         <text> | </text>
                         <button type="button" class="link-button" @onclick="() => ShowAddCardForm(ch)">Add Card</button>
+                        <text> | </text>
+                        <a href="@ActivityLink(ch)" target="_blank" rel="noopener">View Activity</a>
                     </td>
                 </tr>
                 @if (_selectedCardHolderId == ch.CardHolderID)
@@ -375,6 +377,13 @@ else if (_searched)
     [SupplyParameterFromQuery(Name = "autoSearch")]
     [Parameter]
     public bool? QueryAutoSearch { get; set; }
+
+    // Links out to the Activity page filtered to this one person server-side (AMAG's own
+    // SearchbyCardHolderID search method - confirmed live 2026-07-27 to genuinely honor the date
+    // range too, not just fetch everything). personName is passed through only for display - the
+    // actual filter uses cardHolderId, which is unambiguous unlike name or card number.
+    private static string ActivityLink(CardHolderDto ch) =>
+        $"/activity?cardHolderId={ch.CardHolderID}&personName={Uri.EscapeDataString($"{ch.FirstName} {ch.LastName}")}&autoSearch=true";
 
     private string _searchMethod = "SEARCH_BY_LF_LASTNAME";
     private string _searchText = "";
