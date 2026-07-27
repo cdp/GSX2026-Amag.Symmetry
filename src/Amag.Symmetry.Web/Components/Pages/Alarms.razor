@@ -2,6 +2,8 @@
 @implements IDisposable
 @inject SymmetryApiClient Api
 @inject CompanyFilterState CompanyFilter
+@inject IJSRuntime JS
+@using ClosedXML.Excel
 
 <PageTitle>Outstanding Alarms — Amag Symmetry</PageTitle>
 
@@ -39,13 +41,131 @@ else
     </table>
 }
 
+<h2 style="margin-top: 2rem;">Alarm history</h2>
+<p>
+    <em>
+        A currently-outstanding alarm above disappears once cleared. This searches actual alarm
+        events over a date range (via the same Activity log used by the Activity page), so a
+        since-cleared alarm still shows up here.
+    </em>
+</p>
+<div>
+    <label>From: <input type="datetime-local" @bind="_historyFrom" /></label>
+    <label>To: <input type="datetime-local" @bind="_historyTo" /></label>
+    <button type="button" @onclick="SearchHistoryAsync">Search</button>
+</div>
+
+@if (_historyLoading)
+{
+    <p>Searching...</p>
+}
+else if (_historyError is not null)
+{
+    <p class="status-error">@_historyError</p>
+}
+else if (_historySearched)
+{
+    <p>
+        @FilteredHistory.Length alarm event(s).
+        @if (_historyTruncated)
+        {
+            <text>&nbsp;</text><span class="status-error">Stopped at the safety limit (@MaxPages pages) - there may be more results than shown; narrow the date range for a complete picture.</span>
+        }
+        @if (FilteredHistory.Length > 0)
+        {
+            <text>&nbsp;</text><button type="button" class="link-button" @onclick="ExportHistoryToExcelAsync" disabled="@_exporting">@(_exporting ? "Exporting..." : "Export to Excel")</button>
+        }
+    </p>
+    @if (_exportError is not null)
+    {
+        <p class="status-error">Could not export: @_exportError</p>
+    }
+    <table>
+        <thead>
+            <tr><th>When</th><th>Where</th><th>Company</th><th>Condition</th><th>Priority</th><th>Who</th><th>Card</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var a in FilteredHistory)
+            {
+                <tr>
+                    <td>@a.When</td>
+                    <td>@a.Where</td>
+                    <td>@a.Company (@a.CompanyID)</td>
+                    <td>@a.TxnConditionName</td>
+                    <td>@a.Priority</td>
+                    <td>@(a.Who is { FirstName.Length: > 0 } or { LastName.Length: > 0 } ? $"{a.Who!.FirstName} {a.Who.LastName}" : "")</td>
+                    <td>
+                        @if (a.CardNumber > 0)
+                        {
+                            @if (IsUnknownCard(a))
+                            {
+                                @CardDisplay(a)
+                            }
+                            else
+                            {
+                                <a href="@CardInfoLink(a)" target="_blank" rel="noopener">@CardDisplay(a)</a>
+                            }
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
 @code {
+    private const int MaxPages = 50;
+
     private AlarmDto[] _alarms = [];
     private bool _loading = true;
     private string? _error;
 
     private AlarmDto[] FilteredAlarms =>
         CompanyFilter.SelectedCompanyId is null ? _alarms : _alarms.Where(a => a.CompanyID == CompanyFilter.SelectedCompanyId).ToArray();
+
+    // "Alarm history" - a real date-ranged alarm report, distinct from "Outstanding Alarms" above.
+    // G4TGetOutstandingAlarms's own date search (SearchbyWhen) doesn't work on this installation -
+    // confirmed live 2026-07-27: it returns zero results for both a past and a future date, while
+    // IncludeAll returns the real ~7,000-record outstanding set. Built on the Activity search instead
+    // (already has a genuinely working date range), filtered to AlarmEventType == 1 (Event=0/Alarm=1
+    // on XML_Activity) - confirmed live: a 7-day system-wide search returned 33,964 real alarm-type
+    // records, ~1,468 of them with a real card number (Unknown Card / At Wrong Door / Inactive -
+    // access-denial alarms), which is what the Card column/link below is for.
+    private DateTime _historyFrom = DateTime.Today.AddDays(-7);
+    private DateTime _historyTo = DateTime.Today.AddDays(1).AddSeconds(-1);
+    private ActivityDto[] _history = [];
+    private bool _historyLoading;
+    private bool _historySearched;
+    private bool _historyTruncated;
+    private string? _historyError;
+    private bool _exporting;
+    private string? _exportError;
+
+    private ActivityDto[] FilteredHistory =>
+        (CompanyFilter.SelectedCompanyId is null ? _history : _history.Where(a => a.CompanyID == CompanyFilter.SelectedCompanyId))
+            .Where(a => a.AlarmEventType == 1)
+            .ToArray();
+
+    // Same link mechanism as the Activity page's own Card column - search by card number (not
+    // CardHolderID), which also degrades correctly for "Unknown Card" alarms: the search just comes
+    // back empty, matching reality (that card genuinely isn't a registered account).
+    //
+    // CardNumberString is empty string (not null) on some real records rather than absent - confirmed
+    // live 2026-07-27 on alarm-type activity ("Unknown Card [x]" denials had CardNumber populated but
+    // CardNumberString == ""). A plain ?? null-coalesce never catches that, silently producing a link
+    // with an empty searchText - CardDisplay/CardInfoLink both check IsNullOrEmpty instead.
+    private static string CardDisplay(ActivityDto a) =>
+        string.IsNullOrEmpty(a.CardNumberString) ? a.CardNumber.ToString() : a.CardNumberString;
+
+    // "Unknown Card [x]" means this card genuinely isn't a registered account at all - a Cardholders
+    // link would just be a guaranteed-empty search, so show the card number as plain text instead.
+    // "At Wrong Door [x]"/"Inactive [x]" etc. are a real, registered card denied for another reason -
+    // those keep the link.
+    private static bool IsUnknownCard(ActivityDto a) =>
+        a.TxnConditionName.StartsWith("Unknown Card", StringComparison.OrdinalIgnoreCase);
+
+    private static string CardInfoLink(ActivityDto a) =>
+        $"/cardholders?searchMethod=SEARCH_BY_LF_CARDNUMBER&searchText={Uri.EscapeDataString(CardDisplay(a))}&autoSearch=true";
 
     protected override async Task OnInitializedAsync()
     {
@@ -68,4 +188,73 @@ else
     private void OnCompanyFilterChanged() => InvokeAsync(StateHasChanged);
 
     public void Dispose() => CompanyFilter.Changed -= OnCompanyFilterChanged;
+
+    private async Task SearchHistoryAsync()
+    {
+        _historyLoading = true;
+        _historyError = null;
+        try
+        {
+            (_history, _historyTruncated) = await Api.SearchActivityAllPagesAsync(_historyFrom, _historyTo, cardHolderId: null, maxPages: MaxPages);
+            _historySearched = true;
+        }
+        catch (Exception ex)
+        {
+            _historyError = $"Could not search alarm history: {ex.Message}";
+        }
+        finally
+        {
+            _historyLoading = false;
+        }
+    }
+
+    private async Task ExportHistoryToExcelAsync()
+    {
+        _exporting = true;
+        _exportError = null;
+        try
+        {
+            using var workbook = new XLWorkbook();
+            var sheet = workbook.Worksheets.Add("Alarm History");
+
+            sheet.Cell(1, 1).Value = "When";
+            sheet.Cell(1, 2).Value = "Where";
+            sheet.Cell(1, 3).Value = "Company";
+            sheet.Cell(1, 4).Value = "Condition";
+            sheet.Cell(1, 5).Value = "Priority";
+            sheet.Cell(1, 6).Value = "Who";
+            sheet.Cell(1, 7).Value = "Card";
+            sheet.Row(1).Style.Font.Bold = true;
+
+            var row = 2;
+            foreach (var a in FilteredHistory)
+            {
+                sheet.Cell(row, 1).Value = a.When;
+                sheet.Cell(row, 2).Value = a.Where;
+                sheet.Cell(row, 3).Value = $"{a.Company} ({a.CompanyID})";
+                sheet.Cell(row, 4).Value = a.TxnConditionName;
+                sheet.Cell(row, 5).Value = a.Priority;
+                sheet.Cell(row, 6).Value = a.Who is { FirstName.Length: > 0 } or { LastName.Length: > 0 } ? $"{a.Who!.FirstName} {a.Who.LastName}" : "";
+                sheet.Cell(row, 7).Value = a.CardNumber > 0 ? CardDisplay(a) : "";
+                row++;
+            }
+
+            sheet.Columns().AdjustToContents();
+
+            using var stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            var base64 = Convert.ToBase64String(stream.ToArray());
+
+            var fileName = $"alarm-history-{_historyFrom:yyyyMMdd-HHmm}-to-{_historyTo:yyyyMMdd-HHmm}.xlsx";
+            await JS.InvokeVoidAsync("downloadFileFromBytes", fileName, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", base64);
+        }
+        catch (Exception ex)
+        {
+            _exportError = ex.Message;
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
 }

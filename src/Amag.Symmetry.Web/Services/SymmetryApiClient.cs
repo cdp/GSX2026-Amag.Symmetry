@@ -18,15 +18,17 @@ public sealed class SymmetryApiClient
     private readonly HttpClient _http;
     private readonly AuthSessionState _session;
 
-    // AMAG's generated XML_ImportDataCardInfo/XML_ImportDataAccessRights types declare several
-    // "optional" fields (PIN, ActiveDate, ExpiryDate, etc.) as non-nullable int/DateTime, not
-    // int?/DateTime? - sending a literal JSON null for one (as our int?/DateTime? request DTOs
-    // naturally do when unset) makes ASP.NET Core's model binder throw before the request ever
-    // reaches the endpoint handler, let alone AMAG. Omitting null properties entirely instead
-    // lets those fields fall back to their type default (0 / DateTime.MinValue), matching what
-    // the WinForms sample app in the manual does when a field isn't being set. Found live
-    // 2026-07-25: the first-ever live add_cardholder attempt failed with exactly this JSON error.
-    private static readonly JsonSerializerOptions ImportRequestJsonOptions = new()
+    // Several of AMAG's generated XML_... request types declare "optional" fields as non-nullable
+    // int/DateTime, not int?/DateTime? (XML_ImportDataCardInfo.PIN/ActiveDate/ExpiryDate;
+    // XML_ActivityRequest.SearchActivityCardHolderID) - sending a literal JSON null for one (as our
+    // own int?/DateTime? request DTOs naturally do when unset) makes ASP.NET Core's model binder
+    // throw before the request ever reaches the endpoint handler, let alone AMAG. Omitting null
+    // properties entirely instead lets those fields fall back to their type default (0 /
+    // DateTime.MinValue). First found live 2026-07-25 (add_cardholder's PIN field); the identical
+    // failure mode reappeared live 2026-07-27 for SearchActivityCardHolderID once activity search
+    // gained an optional cardHolderId filter, since the plain/unfiltered search path always sends
+    // that field as null.
+    private static readonly JsonSerializerOptions OmitNullFieldsJsonOptions = new()
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
@@ -110,33 +112,27 @@ public sealed class SymmetryApiClient
         return info?.Companies.ToDictionary(c => c.CompanyID, c => c.CompanyDescription) ?? [];
     }
 
-    public async Task<ActivityDto[]> SearchActivityAsync(DateTime from, DateTime to, int pageSize = 50)
-    {
-        SyncAuthHeaders();
-        var body = new ActivitySearchRequest("SearchfromDate", from, to, true, pageSize);
-        var response = await _http.PostAsJsonAsync("/api/activity/search", body);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<ActivityDto[]>() ?? [];
-    }
-
-    // SearchbyCardHolderID - confirmed live 2026-07-27 that AMAG genuinely honors the date-range
-    // fields together with this search method (not just SearchfromDate): two adjacent-day requests
-    // against the same real cardholder returned two disjoint result sets, each entirely within its
-    // requested day. So this is a real server-side filter, not a fetch-everything-then-guess.
-
-    // The plain search above silently caps at pageSize (previously always 50) with no way to get
-    // more - live testing found a 30-second window alone can return 24 system-wide records, so a
-    // single day easily exceeds any reasonable fixed cap and specific buildings' activity can be
-    // missing entirely. This uses the /document endpoint's real bookmark pagination (verified live
-    // 2026-07-24: page 2's first record picks up exactly where page 1 ended) to fetch everything,
-    // with a safety cap on page count so a mistakenly huge date range can't run away - Truncated is
-    // reported honestly rather than silently dropping data past the cap.
+    // Fetches every page (not a fixed cap) - live testing found a 30-second window alone can return
+    // 24 system-wide records, so a single day easily exceeds any reasonable fixed cap and specific
+    // buildings' activity can be missing entirely. Uses the /document endpoint's real bookmark
+    // pagination (verified live 2026-07-24: page 2's first record picks up exactly where page 1
+    // ended), with a safety cap on page count so a mistakenly huge date range can't run away -
+    // Truncated is reported honestly rather than silently dropping data past the cap.
     //
     // pageSize=5000 (not e.g. 200): live-timed a 2-day system-wide fetch at 10,000 records - 200/page
     // took ~75s (50 round trips), 2000/page took ~10s, 5000/page took ~2.3s per page with no server-side
     // degradation up to 20,000/page tested. Per-call overhead dominates, not payload size, so far fewer
     // larger pages is strictly better: same 50-page safety cap now covers 250,000 records instead of
     // 10,000, while completing far faster for the common case that doesn't need every page.
+    //
+    // cardHolderId switches to AMAG's SearchbyCardHolderID search method - confirmed live 2026-07-27
+    // that AMAG genuinely honors the date-range fields together with this search method too (not just
+    // SearchfromDate): two adjacent-day requests against the same real cardholder returned two disjoint
+    // result sets, each entirely within its requested day. Real server-side filter, not a
+    // fetch-everything-then-guess. When null (the default), OmitNullFieldsJsonOptions omits
+    // SearchActivityCardHolderID from the request entirely - sending it as JSON null 500s the API,
+    // since XML_ActivityRequest's field is a non-nullable int (found live 2026-07-27, same root cause
+    // as the PIN/ActiveDate/ExpiryDate bug from the cardholder mutation suite).
     public async Task<(ActivityDto[] Activities, bool Truncated)> SearchActivityAllPagesAsync(
         DateTime from, DateTime to, int? cardHolderId = null, int pageSize = 5000, int maxPages = 50)
     {
@@ -149,7 +145,7 @@ public sealed class SymmetryApiClient
         for (var page = 0; page < maxPages; page++)
         {
             var body = new ActivitySearchRequest(searchMethod, from, to, true, pageSize, bookmark, cardHolderId);
-            var response = await _http.PostAsJsonAsync("/api/activity/search/document", body);
+            var response = await _http.PostAsJsonAsync("/api/activity/search/document", body, OmitNullFieldsJsonOptions);
             response.EnsureSuccessStatusCode();
             var doc = await response.Content.ReadFromJsonAsync<ActivityDocumentDto>();
             if (doc is null || doc.Activities.Length == 0)
@@ -257,7 +253,7 @@ public sealed class SymmetryApiClient
     {
         SyncAuthHeaders();
         var body = new ImportCardHolderDocumentRequest(ImportDataImmediately: true, CardHolderImportData: [request]);
-        var response = await _http.PostAsJsonAsync("/api/cardholders/import?confirm=true", body, ImportRequestJsonOptions);
+        var response = await _http.PostAsJsonAsync("/api/cardholders/import?confirm=true", body, OmitNullFieldsJsonOptions);
         if (!response.IsSuccessStatusCode)
         {
             var problem = await response.Content.ReadFromJsonAsync<ProblemDetailsDto>();

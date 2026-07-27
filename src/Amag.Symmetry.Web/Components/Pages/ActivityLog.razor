@@ -75,7 +75,14 @@ else if (_searched)
                     <td>
                         @if (a.CardNumber > 0)
                         {
-                            <a href="@CardInfoLink(a)" target="_blank" rel="noopener">@a.CardNumberString</a>
+                            @if (IsUnknownCard(a))
+                            {
+                                @CardDisplay(a)
+                            }
+                            else
+                            {
+                                <a href="@CardInfoLink(a)" target="_blank" rel="noopener">@CardDisplay(a)</a>
+                            }
                         }
                     </td>
                 </tr>
@@ -132,8 +139,23 @@ else if (_searched)
     // Links out to the Cardholders page rather than duplicating its search/detail/mutation UI here -
     // Cardholders auto-runs the search and expands the matching card's detail (including the
     // active/inactive toggle and access-rights actions) when it sees these query params.
+    //
+    // CardNumberString is empty string (not null) rather than absent on some real records - confirmed
+    // live 2026-07-27 on alarm-type activity (e.g. "Unknown Card" denials): CardNumber was populated
+    // but CardNumberString was "". A plain ?? null-coalesce never catches that, silently producing a
+    // link with an empty searchText. CardDisplay/CardInfoLink both check IsNullOrEmpty instead.
+    private static string CardDisplay(ActivityDto a) =>
+        string.IsNullOrEmpty(a.CardNumberString) ? a.CardNumber.ToString() : a.CardNumberString;
+
+    // "Unknown Card [x]" means this card genuinely isn't a registered account at all - a Cardholders
+    // link would just be a guaranteed-empty search, so show the card number as plain text instead.
+    // "At Wrong Door [x]"/"Inactive [x]" etc. are a real, registered card denied for another reason -
+    // those keep the link.
+    private static bool IsUnknownCard(ActivityDto a) =>
+        a.TxnConditionName.StartsWith("Unknown Card", StringComparison.OrdinalIgnoreCase);
+
     private static string CardInfoLink(ActivityDto a) =>
-        $"/cardholders?searchMethod=SEARCH_BY_LF_CARDNUMBER&searchText={Uri.EscapeDataString(a.CardNumberString ?? a.CardNumber.ToString())}&autoSearch=true";
+        $"/cardholders?searchMethod=SEARCH_BY_LF_CARDNUMBER&searchText={Uri.EscapeDataString(CardDisplay(a))}&autoSearch=true";
 
     // AMAG tags each activity record with its own TimeZoneCode (e.g. "PDT") rather than encoding an
     // offset directly on the timestamp - read from the actual data instead of assuming a fixed zone,

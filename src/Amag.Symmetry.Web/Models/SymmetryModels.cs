@@ -44,6 +44,7 @@ public record ActivityDto(
     string TxnConditionName,
     int Priority,
     string When,
+    int AlarmEventType,
     string? TimeZoneCode,
     int CardNumber,
     string? CardNumberString,
