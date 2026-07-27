@@ -23,7 +23,7 @@ else
     <p>@FilteredAlarms.Length outstanding alarm(s). Showing the first 100.</p>
     <table>
         <thead>
-            <tr><th>ID</th><th>What</th><th>Where</th><th>Company</th><th>Priority</th><th>When</th></tr>
+            <tr><th>ID</th><th>What</th><th>Where</th><th>Company</th><th>Priority</th><th>When</th><th>Card</th></tr>
         </thead>
         <tbody>
             @foreach (var alarm in FilteredAlarms.Take(100))
@@ -35,6 +35,19 @@ else
                     <td>@alarm.Company (@alarm.CompanyID)</td>
                     <td>@alarm.Priority</td>
                     <td>@alarm.When</td>
+                    <td>
+                        @if (!string.IsNullOrEmpty(alarm.CardNumberString))
+                        {
+                            @if (IsUnknownCardAlarm(alarm))
+                            {
+                                @alarm.CardNumberString
+                            }
+                            else
+                            {
+                                <a href="@AlarmCardInfoLink(alarm)" target="_blank" rel="noopener">@alarm.CardNumberString</a>
+                            }
+                        }
+                    </td>
                 </tr>
             }
         </tbody>
@@ -111,6 +124,14 @@ else if (_historySearched)
             }
         </tbody>
     </table>
+
+    @* A date range + Search button repeated here too - with thousands of rows above, scrolling all
+       the way back to the top just to adjust the range and search again is real friction. *@
+    <div style="margin-top: 1rem;">
+        <label>From: <input type="datetime-local" @bind="_historyFrom" /></label>
+        <label>To: <input type="datetime-local" @bind="_historyTo" /></label>
+        <button type="button" @onclick="SearchHistoryAsync">Search</button>
+    </div>
 }
 
 @code {
@@ -166,6 +187,16 @@ else if (_historySearched)
 
     private static string CardInfoLink(ActivityDto a) =>
         $"/cardholders?searchMethod=SEARCH_BY_LF_CARDNUMBER&searchText={Uri.EscapeDataString(CardDisplay(a))}&autoSearch=true";
+
+    // XML_Alarm (Outstanding Alarms, above) has no separate numeric CardNumber field at all - only
+    // CardNumberString - unlike XML_Activity used by Alarm history below. Same Unknown-Card-has-no-
+    // real-account logic, checked against AlarmDto.What (the alarm condition text) instead of
+    // ActivityDto.TxnConditionName.
+    private static bool IsUnknownCardAlarm(AlarmDto a) =>
+        a.What.StartsWith("Unknown Card", StringComparison.OrdinalIgnoreCase);
+
+    private static string AlarmCardInfoLink(AlarmDto a) =>
+        $"/cardholders?searchMethod=SEARCH_BY_LF_CARDNUMBER&searchText={Uri.EscapeDataString(a.CardNumberString!)}&autoSearch=true";
 
     protected override async Task OnInitializedAsync()
     {

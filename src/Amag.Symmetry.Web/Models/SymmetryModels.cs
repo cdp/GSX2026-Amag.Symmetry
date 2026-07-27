@@ -17,7 +17,8 @@ public record AlarmDto(
     string When,
     int Priority,
     string AlarmStatus,
-    WhoDto? Who);
+    WhoDto? Who,
+    string? CardNumberString);
 
 public record VersionDto(string What, string MajorVersion, string MinorVersion, string ReleaseVersion, string BuildLevel, string OS);
 
