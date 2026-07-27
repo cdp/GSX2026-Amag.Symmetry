@@ -23,7 +23,7 @@
     <label>To: <input type="datetime-local" @bind="_to" /></label>
     <button type="button" @onclick="SearchAsync">Search</button>
 </div>
-<p><em>Defaults to the last 8 hours. Time spans longer than about 48 hours can take a noticeably expanded amount of time to search - each page of results is a real round trip to AMAG.</em></p>
+<p><em>@DefaultRangeNote</em></p>
 
 @if (_loading)
 {
@@ -136,6 +136,15 @@ else if (_searched)
 
     private ActivityDto[] FilteredActivities =>
         CompanyFilter.SelectedCompanyId is null ? _activities : _activities.Where(a => a.CompanyID == CompanyFilter.SelectedCompanyId).ToArray();
+
+    // The static "8 hours" note only holds for the plain, unfiltered search - arriving via a
+    // cardholder's "View Activity" link overrides the range to 30 days (see OnInitializedAsync)
+    // and, being scoped to one person server-side (SearchbyCardHolderID), isn't slow the way a wide
+    // system-wide range is - so both the number and the warning need to differ here, not just the
+    // number.
+    private string DefaultRangeNote => _filterCardHolderId is not null
+        ? "Defaults to the last 30 days for this cardholder. This search is scoped to just this person, so even a range this wide is fast."
+        : "Defaults to the last 8 hours. Time spans longer than about 48 hours can take a noticeably expanded amount of time to search - each page of results is a real round trip to AMAG.";
 
     // Links out to the Cardholders page rather than duplicating its search/detail/mutation UI here -
     // Cardholders auto-runs the search and expands the matching card's detail (including the
