@@ -5,153 +5,182 @@
 @inject IJSRuntime JS
 @using ClosedXML.Excel
 
-<PageTitle>Outstanding Alarms — Amag Symmetry</PageTitle>
+<PageTitle>Alarms — Amag Symmetry</PageTitle>
 
-<h1>Outstanding Alarms</h1>
-<p><em>Read-only view. Clearing alarms is a Phase 3 action gated behind explicit confirmation and isn't exposed here yet.</em></p>
+<h1>Alarms</h1>
 
-@if (_loading)
+<div style="margin-bottom: 1rem;">
+    <button type="button" @onclick="ShowHistoryView" disabled="@(_view == View.History)">Alarm History</button>
+    <button type="button" @onclick="ShowOutstandingViewAsync" disabled="@(_view == View.Outstanding)">Outstanding Alarms</button>
+</div>
+
+@if (_view == View.Outstanding)
 {
-    <p>Loading alarms...</p>
-}
-else if (_error is not null)
-{
-    <p class="status-error">@_error</p>
+    <p><em>Read-only view. Clearing alarms is a Phase 3 action gated behind explicit confirmation and isn't exposed here yet.</em></p>
+
+    if (_loading)
+    {
+        <p>Loading alarms...</p>
+    }
+    else if (_error is not null)
+    {
+        <p class="status-error">@_error</p>
+    }
+    else
+    {
+        <p>@FilteredAlarms.Length outstanding alarm(s). Showing the first 100.</p>
+        <table>
+            <thead>
+                <tr><th>ID</th><th>What</th><th>Where</th><th>Company</th><th>Priority</th><th>When</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var alarm in FilteredAlarms.Take(100))
+                {
+                    <tr>
+                        <td>@alarm.AlarmID</td>
+                        <td>
+                            @{
+                                var (before, cardText, after) = string.IsNullOrEmpty(alarm.CardNumberString)
+                                    ? (alarm.What, "", "")
+                                    : SplitCardFromText(alarm.What, alarm.CardNumberString);
+                            }
+                            @before
+                            @if (!string.IsNullOrEmpty(cardText))
+                            {
+                                @if (IsUnknownCardAlarm(alarm))
+                                {
+                                    @cardText
+                                }
+                                else
+                                {
+                                    <a href="@AlarmCardInfoLink(alarm)" target="_blank" rel="noopener">@cardText</a>
+                                }
+                            }
+                            @after
+                        </td>
+                        <td>@alarm.Where</td>
+                        <td>@alarm.Company (@alarm.CompanyID)</td>
+                        <td>@alarm.Priority</td>
+                        <td>@alarm.When</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
 }
 else
 {
-    <p>@FilteredAlarms.Length outstanding alarm(s). Showing the first 100.</p>
-    <table>
-        <thead>
-            <tr><th>ID</th><th>What</th><th>Where</th><th>Company</th><th>Priority</th><th>When</th><th>Card</th></tr>
-        </thead>
-        <tbody>
-            @foreach (var alarm in FilteredAlarms.Take(100))
-            {
-                <tr>
-                    <td>@alarm.AlarmID</td>
-                    <td>@alarm.What</td>
-                    <td>@alarm.Where</td>
-                    <td>@alarm.Company (@alarm.CompanyID)</td>
-                    <td>@alarm.Priority</td>
-                    <td>@alarm.When</td>
-                    <td>
-                        @if (!string.IsNullOrEmpty(alarm.CardNumberString))
-                        {
-                            @if (IsUnknownCardAlarm(alarm))
-                            {
-                                @alarm.CardNumberString
-                            }
-                            else
-                            {
-                                <a href="@AlarmCardInfoLink(alarm)" target="_blank" rel="noopener">@alarm.CardNumberString</a>
-                            }
-                        }
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
-}
-
-<h2 style="margin-top: 2rem;">Alarm history</h2>
-<p>
-    <em>
-        A currently-outstanding alarm above disappears once cleared. This searches actual alarm
-        events over a date range (via the same Activity log used by the Activity page), so a
-        since-cleared alarm still shows up here.
-    </em>
-</p>
-<div>
-    <label>From: <input type="datetime-local" @bind="_historyFrom" /></label>
-    <label>To: <input type="datetime-local" @bind="_historyTo" /></label>
-    <button type="button" @onclick="SearchHistoryAsync">Search</button>
-</div>
-
-@if (_historyLoading)
-{
-    <p>Searching...</p>
-}
-else if (_historyError is not null)
-{
-    <p class="status-error">@_historyError</p>
-}
-else if (_historySearched)
-{
     <p>
-        @FilteredHistory.Length alarm event(s).
-        @if (_historyTruncated)
-        {
-            <text>&nbsp;</text><span class="status-error">Stopped at the safety limit (@MaxPages pages) - there may be more results than shown; narrow the date range for a complete picture.</span>
-        }
-        @if (FilteredHistory.Length > 0)
-        {
-            <text>&nbsp;</text><button type="button" class="link-button" @onclick="ExportHistoryToExcelAsync" disabled="@_exporting">@(_exporting ? "Exporting..." : "Export to Excel")</button>
-        }
+        <em>
+            A currently-outstanding alarm disappears once cleared. This searches actual alarm
+            events over a date range (via the same Activity log used by the Activity page), so a
+            since-cleared alarm still shows up here.
+        </em>
     </p>
-    @if (_exportError is not null)
-    {
-        <p class="status-error">Could not export: @_exportError</p>
-    }
-    <table>
-        <thead>
-            <tr><th>When</th><th>Where</th><th>Company</th><th>Condition</th><th>Priority</th><th>Who</th><th>Card</th></tr>
-        </thead>
-        <tbody>
-            @foreach (var a in FilteredHistory)
-            {
-                <tr>
-                    <td>@a.When</td>
-                    <td>@a.Where</td>
-                    <td>@a.Company (@a.CompanyID)</td>
-                    <td>@a.TxnConditionName</td>
-                    <td>@a.Priority</td>
-                    <td>@(a.Who is { FirstName.Length: > 0 } or { LastName.Length: > 0 } ? $"{a.Who!.FirstName} {a.Who.LastName}" : "")</td>
-                    <td>
-                        @if (a.CardNumber > 0)
-                        {
-                            @if (IsUnknownCard(a))
-                            {
-                                @CardDisplay(a)
-                            }
-                            else
-                            {
-                                <a href="@CardInfoLink(a)" target="_blank" rel="noopener">@CardDisplay(a)</a>
-                            }
-                        }
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
-
-    @* A date range + Search button repeated here too - with thousands of rows above, scrolling all
-       the way back to the top just to adjust the range and search again is real friction. *@
-    <div style="margin-top: 1rem;">
+    <div>
         <label>From: <input type="datetime-local" @bind="_historyFrom" /></label>
         <label>To: <input type="datetime-local" @bind="_historyTo" /></label>
         <button type="button" @onclick="SearchHistoryAsync">Search</button>
     </div>
+
+    if (_historyLoading)
+    {
+        <p>Searching...</p>
+    }
+    else if (_historyError is not null)
+    {
+        <p class="status-error">@_historyError</p>
+    }
+    else if (_historySearched)
+    {
+        <p>
+            @FilteredHistory.Length alarm event(s).
+            @if (_historyTruncated)
+            {
+                <text>&nbsp;</text><span class="status-error">Stopped at the safety limit (@MaxPages pages) - there may be more results than shown; narrow the date range for a complete picture.</span>
+            }
+            @if (FilteredHistory.Length > 0)
+            {
+                <text>&nbsp;</text><button type="button" class="link-button" @onclick="ExportHistoryToExcelAsync" disabled="@_exporting">@(_exporting ? "Exporting..." : "Export to Excel")</button>
+            }
+        </p>
+        if (_exportError is not null)
+        {
+            <p class="status-error">Could not export: @_exportError</p>
+        }
+        <table>
+            <thead>
+                <tr><th>When</th><th>Where</th><th>Company</th><th>Condition</th><th>Priority</th><th>Who</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var a in FilteredHistory)
+                {
+                    <tr>
+                        <td>@a.When</td>
+                        <td>@a.Where</td>
+                        <td>@a.Company (@a.CompanyID)</td>
+                        <td>
+                            @{
+                                var cardNum = a.CardNumber > 0 ? CardDisplay(a) : "";
+                                var (histBefore, histCardText, histAfter) = string.IsNullOrEmpty(cardNum)
+                                    ? (a.TxnConditionName, "", "")
+                                    : SplitCardFromText(a.TxnConditionName, cardNum);
+                            }
+                            @histBefore
+                            @if (!string.IsNullOrEmpty(histCardText))
+                            {
+                                @if (IsUnknownCard(a))
+                                {
+                                    @histCardText
+                                }
+                                else
+                                {
+                                    <a href="@CardInfoLink(a)" target="_blank" rel="noopener">@histCardText</a>
+                                }
+                            }
+                            @histAfter
+                        </td>
+                        <td>@a.Priority</td>
+                        <td>@(a.Who is { FirstName.Length: > 0 } or { LastName.Length: > 0 } ? $"{a.Who!.FirstName} {a.Who.LastName}" : "")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        @* A date range + Search button repeated here too - with thousands of rows above, scrolling all
+           the way back to the top just to adjust the range and search again is real friction. *@
+        <div style="margin-top: 1rem;">
+            <label>From: <input type="datetime-local" @bind="_historyFrom" /></label>
+            <label>To: <input type="datetime-local" @bind="_historyTo" /></label>
+            <button type="button" @onclick="SearchHistoryAsync">Search</button>
+        </div>
+    }
 }
 
 @code {
+    private enum View { Outstanding, History }
+
     private const int MaxPages = 50;
 
+    // History is the default landing view - Outstanding Alarms is a heavier live query (the full
+    // ~7,000-record set) fetched only on demand via its own button, not eagerly on every page load.
+    private View _view = View.History;
+
     private AlarmDto[] _alarms = [];
-    private bool _loading = true;
+    private bool _loading;
     private string? _error;
 
     private AlarmDto[] FilteredAlarms =>
         CompanyFilter.SelectedCompanyId is null ? _alarms : _alarms.Where(a => a.CompanyID == CompanyFilter.SelectedCompanyId).ToArray();
 
-    // "Alarm history" - a real date-ranged alarm report, distinct from "Outstanding Alarms" above.
+    // "Alarm history" - a real date-ranged alarm report, distinct from "Outstanding Alarms".
     // G4TGetOutstandingAlarms's own date search (SearchbyWhen) doesn't work on this installation -
     // confirmed live 2026-07-27: it returns zero results for both a past and a future date, while
     // IncludeAll returns the real ~7,000-record outstanding set. Built on the Activity search instead
     // (already has a genuinely working date range), filtered to AlarmEventType == 1 (Event=0/Alarm=1
     // on XML_Activity) - confirmed live: a 7-day system-wide search returned 33,964 real alarm-type
     // records, ~1,468 of them with a real card number (Unknown Card / At Wrong Door / Inactive -
-    // access-denial alarms), which is what the Card column/link below is for.
+    // access-denial alarms), which is what the embedded card link in the Condition column is for.
     private DateTime _historyFrom = DateTime.Today.AddDays(-7);
     private DateTime _historyTo = DateTime.Today.AddDays(1).AddSeconds(-1);
     private ActivityDto[] _history = [];
@@ -166,6 +195,15 @@ else if (_historySearched)
         (CompanyFilter.SelectedCompanyId is null ? _history : _history.Where(a => a.CompanyID == CompanyFilter.SelectedCompanyId))
             .Where(a => a.AlarmEventType == 1)
             .ToArray();
+
+    // The card number is already embedded in the What/Condition text (e.g. "At Wrong Door
+    // [20554158]"), so rather than a redundant separate Card column, this splits that text around
+    // the known card-number substring and turns just that piece into the Cardholders link.
+    private static (string Before, string CardText, string After) SplitCardFromText(string text, string cardNumberText)
+    {
+        var idx = text.IndexOf(cardNumberText, StringComparison.Ordinal);
+        return idx < 0 ? (text, "", "") : (text[..idx], cardNumberText, text[(idx + cardNumberText.Length)..]);
+    }
 
     // Same link mechanism as the Activity page's own Card column - search by card number (not
     // CardHolderID), which also degrades correctly for "Unknown Card" alarms: the search just comes
@@ -188,8 +226,8 @@ else if (_historySearched)
     private static string CardInfoLink(ActivityDto a) =>
         $"/cardholders?searchMethod=SEARCH_BY_LF_CARDNUMBER&searchText={Uri.EscapeDataString(CardDisplay(a))}&autoSearch=true";
 
-    // XML_Alarm (Outstanding Alarms, above) has no separate numeric CardNumber field at all - only
-    // CardNumberString - unlike XML_Activity used by Alarm history below. Same Unknown-Card-has-no-
+    // XML_Alarm (Outstanding Alarms) has no separate numeric CardNumber field at all - only
+    // CardNumberString - unlike XML_Activity used by Alarm history. Same Unknown-Card-has-no-
     // real-account logic, checked against AlarmDto.What (the alarm condition text) instead of
     // ActivityDto.TxnConditionName.
     private static bool IsUnknownCardAlarm(AlarmDto a) =>
@@ -198,8 +236,24 @@ else if (_historySearched)
     private static string AlarmCardInfoLink(AlarmDto a) =>
         $"/cardholders?searchMethod=SEARCH_BY_LF_CARDNUMBER&searchText={Uri.EscapeDataString(a.CardNumberString!)}&autoSearch=true";
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
+        CompanyFilter.Changed += OnCompanyFilterChanged;
+    }
+
+    private void OnCompanyFilterChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => CompanyFilter.Changed -= OnCompanyFilterChanged;
+
+    private void ShowHistoryView() => _view = View.History;
+
+    // Outstanding Alarms is a live snapshot, so it's re-fetched fresh every time this button is
+    // clicked rather than cached after the first load.
+    private async Task ShowOutstandingViewAsync()
+    {
+        _view = View.Outstanding;
+        _loading = true;
+        _error = null;
         try
         {
             _alarms = await Api.GetOutstandingAlarmsAsync();
@@ -212,13 +266,7 @@ else if (_historySearched)
         {
             _loading = false;
         }
-
-        CompanyFilter.Changed += OnCompanyFilterChanged;
     }
-
-    private void OnCompanyFilterChanged() => InvokeAsync(StateHasChanged);
-
-    public void Dispose() => CompanyFilter.Changed -= OnCompanyFilterChanged;
 
     private async Task SearchHistoryAsync()
     {

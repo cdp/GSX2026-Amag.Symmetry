@@ -125,3 +125,16 @@ Confirmed `XML_Alarm` (the type behind `G4TGetOutstandingAlarms`) has its own `C
 Also reported: the Alarm history date pickers/Search button (top of page) become hard to reach once a wide search loads thousands of rows underneath them. Added a duplicate From/To/Search control block immediately after the results table. Verified live: after running a 1-day search, 2 Search buttons and 4 datetime-local inputs exist on the page, and the bottom button's bounding-box `y` sits just below the results table's own bottom edge (240235.77 vs. table bottom 240217.77) - i.e., genuinely attached right after the table, not floating disconnected somewhere else on the page.
 
 Full `dotnet test` re-run after both fixes: 43/43 still passing (36 Client.Tests + 7 Api.Tests) - both changes are additive/Web-UI-only.
+
+## Alarms page restructure: toggle view + inline card links, 2026-07-27
+
+User feedback, verbatim substance: stacking Outstanding Alarms (auto-loaded) above Alarm history (scrollable, selectable) on one page was awkward - asked for either a separate page or a button-driven toggle. Confirmed via `AskUserQuestion`: **toggle on one page**, not separate routes.
+
+Also flagged: the Card column added in the round above is redundant, since the card number is already visible inside the What/Condition text (e.g. "At Wrong Door [20554158]") - the link should live on that embedded number instead of a whole extra column.
+
+**Implementation, verified live via Playwright (`test_alarms_toggle.py`)**:
+- Landing on `/alarms` (fresh page load): `document.querySelectorAll('table').length === 0`, no "outstanding alarm(s)" text anywhere, the date-range/Search controls for Alarm History are present, and the "Alarm History" button is the one rendered `disabled` (i.e., the active/default tab). Confirms Outstanding Alarms is no longer fetched eagerly.
+- Clicking "Outstanding Alarms": table renders with headers `[ID, What, Where, Company, Priority, When]` - no separate Card column. Of 100 rows, 1 had a correctly-linked card embedded in the What text (the same real "At Wrong Door [20554158]" row from the prior round, `href` correctly `searchText=20554158`), 4 had a bracketed card number left as plain text (Unknown Card suppression), 95 had no card at all.
+- Switching back to "Alarm History" and re-running a 1-day search: table headers `[When, Where, Company, Condition, Priority, Who]` - also no separate Card column. Of 4,460 rows, 66 had a correctly-linked card embedded in the Condition text (sample: "At Wrong Time [21828340]" linking to `searchText=21828340`), 34 correctly left plain (Unknown Card), 4,360 had no card.
+
+`dotnet test` re-run after these changes: 43/43 still passing.
