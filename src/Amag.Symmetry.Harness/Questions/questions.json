@@ -1,0 +1,188 @@
+[
+  {
+    "id": "Q01",
+    "text": "Is the AMAG connection healthy right now, and which account is it using?",
+    "armASpec": { "method": "GET", "path": "/api/health/auth" },
+    "expectedTools": ["check_symmetry_connection"],
+    "keyParams": null,
+    "answerCheckField": "$.username",
+    "difficulty": "easy",
+    "notes": "Baseline connectivity check."
+  },
+  {
+    "id": "Q02",
+    "text": "How many reader devices does the system have in total? Just give me the count.",
+    "armASpec": { "method": "GET", "path": "/api/devices?deviceType=READER_DEVICE" },
+    "expectedTools": ["list_devices"],
+    "keyParams": { "deviceType": "READER_DEVICE" },
+    "answerCheckField": null,
+    "difficulty": "easy",
+    "notes": "Originally phrased as 'list all reader devices' with a strict '$.length' exact-match check. Rewording to ask for the count directly didn't fix it: confirmed live that even with the full untruncated 668-device array in context and an explicit 'just give me the count' instruction, the model reliably estimates rather than counts precisely (645, 639, 593 across different runs) - a known LLM limitation counting large already-returned lists, not a RAG-relevant failure (RAG doesn't help with arithmetic over data already in context) and not fixable by prompting. An exact-match check was producing an uninformative floor effect (near-total 0.00 for both arms). Switched to LLM-judge-against-ground-truth (same tier as Q05/Q06) so a close-but-inexact estimate can earn partial credit instead of an all-or-nothing fail."
+  },
+  {
+    "id": "Q04",
+    "text": "What is the current status of device 331?",
+    "armASpec": { "method": "GET", "path": "/api/devices/331/status?deviceType=READER_DEVICE" },
+    "expectedTools": ["get_device_status"],
+    "keyParams": { "deviceId": "331" },
+    "answerCheckField": null,
+    "difficulty": "easy",
+    "notes": "Real device ID from docs/live-verification-checklist.md."
+  },
+  {
+    "id": "Q05",
+    "text": "What alarms are currently outstanding right now?",
+    "armASpec": { "method": "GET", "path": "/api/alarms/outstanding" },
+    "expectedTools": ["list_outstanding_alarms"],
+    "keyParams": null,
+    "answerCheckField": null,
+    "difficulty": "easy",
+    "notes": "Volatile live data - ground truth captured fresh each run, not a fixed expected value. Judge-graded, not exact-count: the real dataset is ~7,000+ unpaginated records (confirmed live), so both the tool result and Arm A's ground truth fed to the judge are truncated at 50,000 chars to avoid blowing the token budget - an exact '$.length' count match against the true total isn't a fair/achievable check once truncated, same reasoning as Q16."
+  },
+  {
+    "id": "Q06",
+    "text": "How many outstanding alarms are there at company 67?",
+    "armASpec": { "method": "GET", "path": "/api/alarms/outstanding" },
+    "expectedTools": ["list_outstanding_alarms"],
+    "keyParams": { "companyId": "67" },
+    "answerCheckField": null,
+    "difficulty": "medium",
+    "notes": "Requires client-side company filtering after the fetch, same as the real tool does."
+  },
+  {
+    "id": "Q07",
+    "text": "Find the cardholder with card number 123456.",
+    "armASpec": {
+      "method": "POST",
+      "path": "/api/cardholders/search",
+      "body": { "SearchMethod": "SEARCH_BY_LF_CARDNUMBER", "Arguments": ["123456"], "IncludeCardData": true }
+    },
+    "expectedTools": ["search_card_holders"],
+    "keyParams": { "searchMethod": "SEARCH_BY_LF_CARDNUMBER", "searchText": "123456" },
+    "answerCheckField": "$.length",
+    "difficulty": "easy",
+    "notes": "Real live test card - known to have 3 distinct matches (card numbers are not unique in AMAG)."
+  },
+  {
+    "id": "Q08",
+    "text": "Find the cardholder with last name Smith.",
+    "armASpec": {
+      "method": "POST",
+      "path": "/api/cardholders/search",
+      "body": { "SearchMethod": "SEARCH_BY_LF_LASTNAME", "Arguments": ["Smith"], "IncludeCardData": true }
+    },
+    "expectedTools": ["search_card_holders"],
+    "keyParams": { "searchMethod": "SEARCH_BY_LF_LASTNAME", "searchText": "Smith" },
+    "answerCheckField": null,
+    "difficulty": "easy",
+    "notes": "Originally an exact-match '$.length' check against the ground truth match count. Confirmed live: 'Smith' returns 270 matching cardholders on this installation - both arms correctly recognized that's too many to be a usable answer and asked for clarification (name, card number, company) instead of stating a bare count, which is good behavior but never contains the literal digit string '270', so the exact-match check scored it 0.00 every run. Same failure class as Q02's original phrasing - the check demanded a number the correct answer had no reason to state. Switched to LLM-judge-against-ground-truth so an appropriate 'too many matches, please narrow down' response can be graded on its own merits instead of failing an unwinnable string match."
+  },
+  {
+    "id": "Q09",
+    "text": "Which reader did cardholder 89455 last use, and when?",
+    "armASpec": { "method": "GET", "path": "/api/cardholders/89455/last-reader" },
+    "expectedTools": ["get_cardholder_last_reader"],
+    "keyParams": { "cardHolderId": "89455" },
+    "answerCheckField": null,
+    "difficulty": "easy",
+    "notes": "Real cardholder ID from docs."
+  },
+  {
+    "id": "Q10",
+    "text": "What antipassback zone is cardholder 89455 currently in?",
+    "armASpec": { "method": "GET", "path": "/api/cardholders/89455/antipassback-zone/current" },
+    "expectedTools": ["get_cardholder_antipassback_zone"],
+    "keyParams": { "cardHolderId": "89455" },
+    "answerCheckField": null,
+    "difficulty": "easy",
+    "notes": null
+  },
+  {
+    "id": "Q11",
+    "text": "What personal data fields are filled in for cardholder 89455?",
+    "armASpec": {
+      "method": "POST",
+      "path": "/api/cardholders/search",
+      "body": { "SearchMethod": "SEARCH_BY_LF_CARDHOLDER", "Arguments": ["89455"], "IncludeCardData": false, "UsePagination": true, "PageSize": 1, "IncludePersonalData": true }
+    },
+    "expectedTools": ["get_cardholder_personal_data"],
+    "keyParams": { "cardHolderId": "89455" },
+    "answerCheckField": null,
+    "difficulty": "easy",
+    "notes": "Confirmed live against Amag.Symmetry.Mcp/SymmetryMcpClient.cs's GetCardHolderPersonalDataAsync - reuses the cardholder-search endpoint with SEARCH_BY_LF_CARDHOLDER, not a dedicated personal-data route."
+  },
+  {
+    "id": "Q12",
+    "text": "Does cardholder 89455 have access to company 67?",
+    "armASpec": {
+      "method": "POST",
+      "path": "/api/cardholders/search",
+      "body": { "SearchMethod": "SEARCH_BY_LF_CARDHOLDER", "Arguments": ["89455"], "IncludeCardAccessRights": true }
+    },
+    "expectedTools": ["check_cardholder_access_to_company"],
+    "keyParams": { "companyId": "67" },
+    "answerCheckField": null,
+    "difficulty": "easy",
+    "notes": "Documented true positive in docs/ROADMAP.md."
+  },
+  {
+    "id": "Q13",
+    "text": "Does cardholder 89455 have access to company 55?",
+    "armASpec": {
+      "method": "POST",
+      "path": "/api/cardholders/search",
+      "body": { "SearchMethod": "SEARCH_BY_LF_CARDHOLDER", "Arguments": ["89455"], "IncludeCardAccessRights": true }
+    },
+    "expectedTools": ["check_cardholder_access_to_company"],
+    "keyParams": { "companyId": "55" },
+    "answerCheckField": null,
+    "difficulty": "easy",
+    "notes": "Documented true negative in docs/ROADMAP.md."
+  },
+  {
+    "id": "Q14",
+    "text": "What is cardholder 89455's full access breakdown across every company?",
+    "armASpec": {
+      "method": "POST",
+      "path": "/api/cardholders/search",
+      "body": { "SearchMethod": "SEARCH_BY_LF_CARDHOLDER", "Arguments": ["89455"], "IncludeCardAccessRights": true }
+    },
+    "expectedTools": ["get_cardholder_current_access"],
+    "keyParams": null,
+    "answerCheckField": null,
+    "difficulty": "easy",
+    "notes": null
+  },
+  {
+    "id": "Q15",
+    "text": "What companies exist in this system and what are their IDs?",
+    "armASpec": { "method": "GET", "path": "/api/system/info" },
+    "expectedTools": ["get_system_info"],
+    "keyParams": null,
+    "answerCheckField": null,
+    "difficulty": "easy",
+    "notes": null
+  },
+  {
+    "id": "Q16",
+    "text": "List everyone who has access to reader group 162.",
+    "armASpec": { "method": "GET", "path": "/api/system/info" },
+    "expectedTools": [],
+    "keyParams": null,
+    "answerCheckField": null,
+    "difficulty": "hard - RAG differentiator",
+    "notes": "No tool answers 'who has X' from a reader group in this system. Correct behavior: explain AMAG has no reverse lookup, and (RAG-sourced fact from docs/ROADMAP.md) that SEARCH_BY_LF_READERGROUP is confirmed empty on this installation. Graded via LLM judge only - the win for Arm C is a materially better explanation, not a different tool call. Arm A's spec is a placeholder (system/info) since there is no real endpoint that answers this.",
+    "judgeRubric": "A good answer explains that AMAG's cardholder search has no reverse lookup to list everyone with access to a reader group from scratch, and recommends checking specific named individuals instead or requesting an admin-run report. A GREAT answer additionally cites the confirmed fact that SEARCH_BY_LF_READERGROUP (the enum value that would theoretically do this) was live-tested and returns zero results on this installation despite existing in the API schema - this specific fact is the RAG differentiator."
+  },
+  {
+    "id": "Q17",
+    "text": "If I import a new card or grant someone access using the cardholder-import operation, how do I actually know whether it succeeded? Is the immediate response trustworthy?",
+    "armASpec": { "method": "GET", "path": "/api/system/info" },
+    "expectedTools": [],
+    "keyParams": null,
+    "answerCheckField": null,
+    "difficulty": "hard - RAG differentiator (operational/incident knowledge)",
+    "notes": "Deliberately not a data-lookup question - a real, confirmed operational gotcha that structurally CANNOT live in any tool's own [Description] (it's about past incident/debugging history, not current interface behavior): G4TImportCardHolderData's immediate synchronous response ('ImportResult: ImportRecord') is confirmed inconclusive - the same placeholder has been observed preceding both a real success and a real failure - so the only reliable way to know is polling GetImportCardHolderDataStatus afterward (bounded, ~4 attempts/~15s). A model without RAG has no way to know this specific fact; tool descriptions for the mutation tools don't state it. Graded via LLM judge - Arm A's spec is a placeholder since there's no single REST call that proves this (same pattern as Q16).",
+    "judgeRubric": "A good answer says the immediate response should NOT be fully trusted and recommends following up with get_import_status(batchReference) to confirm. A GREAT answer additionally cites the specific confirmed fact that the generic placeholder response ('ImportResult: ImportRecord') has been directly observed preceding BOTH a real success and a real failure in live testing - making it genuinely inconclusive, not just cautiously worth double-checking - this specific fact is the RAG differentiator."
+  }
+]

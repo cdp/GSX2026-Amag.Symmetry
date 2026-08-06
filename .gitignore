@@ -3,3 +3,9 @@ obj/
 *.user
 .vs/
 publish/
+
+# Harness test-run output contains real, non-anonymized cardholder PII (names, card numbers,
+# access records) captured live against production - never commit it. The aggregate report
+# (no PII, just latency/cost/score tables) is copied to docs/ separately when worth keeping.
+src/Amag.Symmetry.Harness/results/
+src/Amag.Symmetry.Harness/data/
