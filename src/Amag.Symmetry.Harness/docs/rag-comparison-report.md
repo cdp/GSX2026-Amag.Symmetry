@@ -108,3 +108,38 @@ _(none)_
   queries reliably 502 with a server-side `NullReferenceException` in AMAG's own
   `G4TGetDevices` SOAP implementation. Out of scope for this integration, not a RAG or model
   failure.
+
+## Why the RAG corpus doesn't include the raw generated SOAP client
+
+The RAG index deliberately ingests only three project-authored docs (`README.md`,
+`docs/ROADMAP.md`, `docs/live-verification-checklist.md`) - not the auto-generated SOAP proxy at
+`src/Amag.Symmetry.Client/Generated/ServiceReference/SymmetryClient.cs` (8,740 lines, the original
+AMAG API surface this whole project was built from). Checked concretely rather than assumed:
+
+- That file has **5 XML doc comments across 8,740 lines** - it's almost entirely WCF/
+  `DataContract` plumbing (serialization attributes, DTO shape declarations), not explanatory
+  prose. Very low signal-to-noise for a retrieval corpus built to answer natural-language
+  questions.
+- It exposes **45 SOAP operations** total. **43 of those 45 are already wired up** through a
+  hand-written `Amag.Symmetry.Client/Internal/*.cs` layer - someone already went through the
+  entire raw contract, understood it, and re-expressed it as clean, purpose-built wrapper methods.
+  The 20 MCP tools' `[Description]` attributes are a further-curated subset of *that* layer, and
+  those are already injected into every prompt regardless of arm (RAG or not) - so most of what
+  the raw SOAP client could tell the model is already present in every arm's context by other,
+  cleaner means.
+- The knowledge that actually moved the RAG-vs-no-RAG needle in this evaluation (Q12-14's
+  tool-selection fix, Q16/17's confirmed incident facts) is specifically the kind that **cannot**
+  be derived from the WSDL at all - e.g. "`SEARCH_BY_LF_READERGROUP` exists in the schema but
+  returns empty on this installation" or "the import response placeholder is inconclusive." These
+  are runtime/operational facts discovered by testing against the live system, not interface
+  facts. No amount of reading the raw API contract would surface them.
+
+Conclusion: the raw generated client was correctly left out. It would be almost entirely redundant
+with what tool descriptions already provide, and a poor RAG corpus on its own terms (low prose
+density, mostly exact-identifier matches rather than retrievable explanation). The corpus that was
+chosen - hard-won operational notes - is precisely the category of knowledge that benefits from
+retrieval and can't be picked up any other way. Not empirically tested against a live re-run (this
+is a documented reasoning-based conclusion, not a measured comparison) - if that's wanted later, a
+targeted addendum (just the 45 operation signatures, stripped of WCF boilerplate) plus 1-2 new
+probe questions specifically requiring undocumented-operation knowledge would be the way to get
+real evidence instead of inference.
