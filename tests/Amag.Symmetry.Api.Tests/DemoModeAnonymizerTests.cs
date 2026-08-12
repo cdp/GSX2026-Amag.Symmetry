@@ -90,12 +90,12 @@ public class DemoModeAnonymizerTests
     public void Scrub_CompanyId_IsLeftUntouched_WhileCompanyDescriptionIsScrubbed()
     {
         var anonymizer = new DemoModeAnonymizer();
-        var node = JsonNode.Parse("""{"companyID":67,"companyDescription":"1100 Glendon Ave"}""")!;
+        var node = JsonNode.Parse("""{"companyID":67,"companyDescription":"4200 Example Blvd"}""")!;
 
         anonymizer.Scrub(node);
 
         Assert.Equal(67, node["companyID"]!.GetValue<int>());
-        Assert.NotEqual("1100 Glendon Ave", node["companyDescription"]!.GetValue<string>());
+        Assert.NotEqual("4200 Example Blvd", node["companyDescription"]!.GetValue<string>());
     }
 
     [Fact]

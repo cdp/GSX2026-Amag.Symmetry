@@ -155,7 +155,7 @@ Credentials work like the Web UI's login, adapted for a single-process server: i
 
 Tool errors surface the real reason from the API (e.g. an AMAG precondition like "Show Door Status On Graphics preference must be set") rather than a generic message — tool code must throw `ModelContextProtocol.McpException` for this to work; other exception types are deliberately reduced to a generic message by the SDK to avoid leaking internal details.
 
-`list_outstanding_alarms` and `search_activity` both take an optional `companyId` to restrict results to one company/building (e.g. "what's outstanding at 100 Wilshire") — look up the ID first via `get_system_info`. AMAG's underlying alarm/activity queries have no company field at all, so this filters client-side after fetching results, same as the Web UI's company filter; `search_activity` fetches up to 500 matches per call, so a company's records could still be missed on an extremely high-volume day across the whole system if you don't narrow the date range.
+`list_outstanding_alarms` and `search_activity` both take an optional `companyId` to restrict results to one company/building (e.g. "what's outstanding at 200 Example Plaza") — look up the ID first via `get_system_info`. AMAG's underlying alarm/activity queries have no company field at all, so this filters client-side after fetching results, same as the Web UI's company filter; `search_activity` fetches up to 500 matches per call, so a company's records could still be missed on an extremely high-volume day across the whole system if you don't narrow the date range.
 
 `check_cardholder_access_to_company` answers "does this specific person have access at building X" (not just whether they've used it) — search by name/card number/employee ref, then it reports the exact Access Group / Reader Group / individual Reader grant(s) matching the given company ID, using `GetCardHolderInformation`'s `IncludeCardAccessRights` data. There is still no way to go the other direction and list every cardholder with access to a company from scratch: AMAG's cardholder search enum does define `SEARCH_BY_LF_READER`/`SEARCH_BY_LF_READERGROUP`/`SEARCH_BY_LF_FLOORGROUP` search modes that would enable exactly that reverse lookup, but live-testing against this server returned empty results for all three even against known-good inputs (a reader with confirmed recent activity, a reader group with a confirmed enabled member) — so that reverse lookup doesn't function on this installation regardless of what the WSDL declares. A true "everyone with access to building X" list still requires a native Symmetry report/export run by an AMAG administrator, outside this API.
 
@@ -168,13 +168,13 @@ Once the MCP server is registered, you can ask things like:
 - "List all reader devices." / "Show me the door devices." → `list_devices`
 - "What's the status of device 583?" → `get_device_status`
 - "What's the status of door 583?" → `get_door_status` (needs "Show Door Status On Graphics" enabled for that door, or you'll get that exact error back)
-- "What alarms are currently outstanding at 100 Wilshire?" → `get_system_info` (to resolve the company ID), then `list_outstanding_alarms`
-- "Show me all activity at 100 Wilshire yesterday." → `get_system_info`, then `search_activity`
+- "What alarms are currently outstanding at 200 Example Plaza?" → `get_system_info` (to resolve the company ID), then `list_outstanding_alarms`
+- "Show me all activity at 200 Example Plaza yesterday." → `get_system_info`, then `search_activity`
 - "Find cardholders with the last name Smith." → `search_card_holders`
 - "When did cardholder 98997 last use a reader, and which one?" → `get_cardholder_last_reader`
 - "What's cardholder 98997's current antipassback zone?" → `get_cardholder_antipassback_zone`
-- "Does Aaron Smith have access at 1100 Glendon?" → `get_system_info` (to resolve the company ID), then `check_cardholder_access_to_company`
-- "Grant access at the 15821 Ventura Gym Door." → `list_devices` (to find/confirm the exact device), then `grant_door_access` — **requires `confirm: true`**, a real physical action on a live door (see below)
+- "Does Ethan Ramirez have access at 4200 Example Blvd?" → `get_system_info` (to resolve the company ID), then `check_cardholder_access_to_company`
+- "Grant access at the 8800 Testview Gym Door." → `list_devices` (to find/confirm the exact device), then `grant_door_access` — **requires `confirm: true`**, a real physical action on a live door (see below)
 
 ### Mutating tool: `grant_door_access`
 
@@ -182,7 +182,7 @@ The one mutating capability exposed via MCP so far. Grants access at a specific 
 
 - Requires an explicit `confirm: true` argument in the tool call; without it, the tool throws an error and takes no action. This is on top of whatever approval your MCP host (Claude Code/Desktop) itself prompts for.
 - Hardcoded to the one specific, live-verified command (`Grant Access`, commandCode 18273) — this is deliberately not a generic "send any command" tool. Sending other device commands (lock, disable reader, toggle modes, etc.) is not exposed here.
-- Live-verified 2026-07-23 against a real door (15821 Ventura - Gym Door, deviceID 331), including an end-to-end MCP tool-call test, not just the underlying REST endpoint. See `docs/live-verification-checklist.md` for the full incident/resolution history before pointing this at a new device — a real (later resolved as unrelated) production outage happened during this same testing session.
+- Live-verified 2026-07-23 against a real door (8800 Testview - Gym Door, deviceID 331), including an end-to-end MCP tool-call test, not just the underlying REST endpoint. See `docs/live-verification-checklist.md` for the full incident/resolution history before pointing this at a new device — a real (later resolved as unrelated) production outage happened during this same testing session.
 - `G4TSendPCDoorControlAccessCommand` and all other Phase 3 mutating methods remain untested and are **not** exposed via MCP.
 
 **What the read-only tools genuinely can't do**, confirmed via live testing rather than assumed: list every cardholder with access to a building/company from scratch (no such query exists or functions in this API), or show a cardholder's Floor Group/Access Code assignments (never returned by any read call in this schema).

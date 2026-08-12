@@ -365,7 +365,7 @@ public sealed class SymmetryApiClient
         return (false, problem?.Detail ?? $"HTTP {(int)response.StatusCode}");
     }
 
-    // Live-verified 2026-07-23 against a real reader (15821 Ventura - Gym Door, deviceID 331) -
+    // Live-verified 2026-07-23 against a real reader (8800 Testview - Gym Door, deviceID 331) -
     // see docs/live-verification-checklist.md. commandCode 18273 ("Grant Access") is confirmed
     // valid under MANUAL_COMMAND; TailInfoOption/TailStructureNumber match what GetCommands
     // reports for this command on every reader checked so far. This is the only mutating action
