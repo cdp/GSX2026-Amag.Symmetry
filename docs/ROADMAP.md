@@ -268,7 +268,7 @@ Added `get_cardholder_personal_data(cardHolderId)` to `CardHolderTools.cs`, mirr
 
 ## Demo mode: anonymize PII in the Api, hard-block mutations, 2026-07-27
 
-The user wants to run live demos without ever showing real cardholder/company PII to an audience. Rather than a separate demo dataset or mocking the SOAP layer, added a **demo mode** to `Amag.Symmetry.Api` - the single gate both `Amag.Symmetry.Web` and `Amag.Symmetry.Mcp` already talk to exclusively over HTTP - so fixing it centrally here needed **zero changes to either downstream project**. Planned via `/plan` mode given the scope (touches most of the Api project); the approved plan is preserved at `C:\Users\cdp\.claude\plans\expressive-percolating-falcon.md`.
+The user wants to run live demos without ever showing real cardholder/company PII to an audience. Rather than a separate demo dataset or mocking the SOAP layer, added a **demo mode** to `Amag.Symmetry.Api` - the single gate both `Amag.Symmetry.Web` and `Amag.Symmetry.Mcp` already talk to exclusively over HTTP - so fixing it centrally here needed **zero changes to either downstream project**. Planned via `/plan` mode given the scope (touches most of the Api project).
 
 **Scope, confirmed via direct questions before building**: anonymize not just person-level fields (name, card number, employee reference) but also company/building/tenant names and device/reader/door location text (these often embed real addresses, e.g. `"1431 - CAB 01 RDR"`), and even the configured AMAG service-account username shown at `/api/health/auth`.
 

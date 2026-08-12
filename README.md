@@ -141,7 +141,7 @@ To use it from Claude Code or Claude Desktop, add it to that app's MCP server co
 {
   "mcpServers": {
     "amag-symmetry": {
-      "command": "C:\\Users\\cdp\\source\\repos\\Amag.Symmetry\\src\\Amag.Symmetry.Mcp\\bin\\Debug\\net8.0\\Amag.Symmetry.Mcp.exe",
+      "command": "<path-to-repo>\\src\\Amag.Symmetry.Mcp\\bin\\Debug\\net8.0\\Amag.Symmetry.Mcp.exe",
       "args": [],
       "env": { "AMAG_API_BASE_URL": "http://localhost:5096" }
     }
