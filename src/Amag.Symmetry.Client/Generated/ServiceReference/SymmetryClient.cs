@@ -8716,7 +8716,7 @@ namespace Amag.Symmetry.Client.Generated
         {
             if ((endpointConfiguration == EndpointConfiguration.WSHttpBinding_ISMSXMLWebService))
             {
-                return new System.ServiceModel.EndpointAddress("https://sweb.smartsitesecurity.com:8443/smsXMLWebService/SMSXMLWebService.svc");
+                return new System.ServiceModel.EndpointAddress("https://your-amag-server.example.com:8443/smsXMLWebService/SMSXMLWebService.svc");
             }
             throw new System.InvalidOperationException(string.Format("Could not find endpoint with name \'{0}\'.", endpointConfiguration));
         }

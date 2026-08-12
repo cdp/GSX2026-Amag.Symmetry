@@ -99,7 +99,7 @@ dotnet run --project src/Amag.Symmetry.Web   # http://localhost:5199 - needs the
 
 ## Deploying to another machine
 
-**Prerequisites on the target machine**: network access to the AMAG server (`sweb.smartsitesecurity.com:8443`) - likely restricted to a specific network/VPN, confirm this first - and fresh credentials set there (never copy `dotnet user-secrets` over; it's tied to a per-project GUID in that machine's own profile). Env vars work as a cross-machine-friendly alternative to `dotnet user-secrets`, since ASP.NET Core's config system reads double-underscore-separated env vars automatically:
+**Prerequisites on the target machine**: network access to your AMAG server (e.g. `your-amag-server.example.com:8443`) - likely restricted to a specific network/VPN, confirm this first - and fresh credentials set there (never copy `dotnet user-secrets` over; it's tied to a per-project GUID in that machine's own profile). Env vars work as a cross-machine-friendly alternative to `dotnet user-secrets`, since ASP.NET Core's config system reads double-underscore-separated env vars automatically:
 ```powershell
 $env:Amag__Symmetry__Username = "..."
 $env:Amag__Symmetry__Password = "..."
