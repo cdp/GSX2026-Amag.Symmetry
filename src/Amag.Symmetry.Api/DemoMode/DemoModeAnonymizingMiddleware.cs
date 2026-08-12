@@ -19,6 +19,18 @@ namespace Amag.Symmetry.Api.DemoMode;
 /// </summary>
 public sealed class DemoModeAnonymizingMiddleware
 {
+    // Cardholder search is the one endpoint whose free-text input can legitimately BE a value
+    // this same anonymizer already handed out in an earlier response - e.g. "look up the
+    // cardholder with card number 384021", where 384021 is itself a fake number the model saw
+    // from a prior activity/alarm query. Every other endpoint takes a real numeric ID (never
+    // anonymized in the first place - see DemoModeAnonymizer's field inventory), so only this
+    // path needs request-side translation.
+    private static readonly HashSet<string> CardHolderSearchPaths = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "/api/cardholders/search",
+        "/api/cardholders/search/document",
+    };
+
     private readonly RequestDelegate _next;
 
     public DemoModeAnonymizingMiddleware(RequestDelegate next)
@@ -33,6 +45,8 @@ public sealed class DemoModeAnonymizingMiddleware
             await _next(context);
             return;
         }
+
+        await UnscrubCardHolderSearchRequestAsync(context, anonymizer);
 
         var originalBody = context.Response.Body;
         using var buffer = new MemoryStream();
@@ -77,4 +91,78 @@ public sealed class DemoModeAnonymizingMiddleware
         context.Response.Headers.ContentLength = null;
         await originalBody.WriteAsync(scrubbedBytes);
     }
+
+    /// <summary>
+    /// Rewrites Arguments[0] of a cardholder-search request body in place, if it's a fake value
+    /// this anonymizer previously issued for the given SearchMethod's field type. No-ops (leaves
+    /// the request untouched) for any path outside CardHolderSearchPaths, any body that isn't
+    /// valid JSON, or any value that isn't a recognized fake - all of those fall through to AMAG
+    /// exactly as if demo mode were off, rather than failing the request.
+    /// </summary>
+    private static async Task UnscrubCardHolderSearchRequestAsync(HttpContext context, IDemoModeAnonymizer anonymizer)
+    {
+        // NOT gated on ContentLength - confirmed live that Amag.Symmetry.Web's HttpClient posts
+        // this endpoint without a Content-Length header, so a null/0 check here silently skipped
+        // every real call from the Web app while still passing raw curl tests that set the header
+        // explicitly. An empty or non-JSON body is already handled safely below (JsonNode.Parse
+        // returns null/throws on empty input, caught by the pattern-match failing).
+        if (context.Request.Method != HttpMethods.Post
+            || !CardHolderSearchPaths.Contains(context.Request.Path.Value ?? string.Empty))
+        {
+            return;
+        }
+
+        context.Request.EnableBuffering();
+        string bodyText;
+        using (var reader = new StreamReader(context.Request.Body, Encoding.UTF8, leaveOpen: true))
+        {
+            bodyText = await reader.ReadToEndAsync();
+        }
+
+        context.Request.Body.Position = 0;
+
+        if (string.IsNullOrEmpty(bodyText) || JsonNode.Parse(bodyText) is not JsonObject root)
+        {
+            return;
+        }
+
+        // Case-insensitive property lookup - confirmed live the two known callers use different
+        // casing: SymmetryMcpClient (and curl/anything posting the C# record shape verbatim)
+        // sends PascalCase ("SearchMethod"/"Arguments"), but Amag.Symmetry.Web's HttpClient
+        // serializes the exact same CardHolderSearchRequest record as camelCase
+        // ("searchMethod"/"arguments") - some ASP.NET Core web-default JSON option is apparently
+        // reaching its client-side System.Net.Http.Json calls too. An exact-case match here
+        // silently no-op'd on every real request from the Web app while still passing curl tests
+        // that used PascalCase by hand.
+        var searchMethodNode = GetPropertyCaseInsensitive(root, "SearchMethod");
+        var fieldType = searchMethodNode?.GetValue<string>()?.ToUpperInvariant() switch
+        {
+            "SEARCH_BY_LF_LASTNAME" => DemoSearchFieldType.LastName,
+            "SEARCH_BY_LF_CARDNUMBER" => DemoSearchFieldType.CardNumber,
+            "SEARCH_BY_LF_EMPLOYEEREF" => DemoSearchFieldType.EmployeeReference,
+            _ => (DemoSearchFieldType?)null,
+        };
+
+        if (fieldType is null
+            || GetPropertyCaseInsensitive(root, "Arguments") is not JsonArray { Count: > 0 } arguments
+            || arguments[0] is not JsonValue firstArg
+            || !firstArg.TryGetValue<string>(out var searchText))
+        {
+            return;
+        }
+
+        var realValue = anonymizer.UnscrubSearchValue(fieldType.Value, searchText);
+        if (realValue == searchText)
+        {
+            return;
+        }
+
+        arguments[0] = realValue;
+        var rewritten = Encoding.UTF8.GetBytes(root.ToJsonString());
+        context.Request.Body = new MemoryStream(rewritten);
+        context.Request.ContentLength = rewritten.Length;
+    }
+
+    private static JsonNode? GetPropertyCaseInsensitive(JsonObject obj, string propertyName) =>
+        obj.FirstOrDefault(kv => string.Equals(kv.Key, propertyName, StringComparison.OrdinalIgnoreCase)).Value;
 }

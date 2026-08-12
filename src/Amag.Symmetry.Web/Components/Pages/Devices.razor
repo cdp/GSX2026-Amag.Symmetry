@@ -29,6 +29,16 @@ else if (_error is not null)
 }
 else
 {
+    @if (_deviceType == "DOOR_DEVICE")
+    {
+        <p class="status-error">
+            Door status is unavailable on this AMAG installation - the "Show Door Status On
+            Graphics" preference is disabled system-wide (Enterprise Edition), so every door
+            status call fails regardless of which door is queried. This isn't fixable from here;
+            an AMAG administrator would need to enable that preference. Use the Reader device
+            type above for per-reader status instead.
+        </p>
+    }
     <p>@FilteredDevices.Length device(s) of type @_deviceType@(CompanyFilter.SelectedCompanyId is null ? "" : $" for {CompanyName(CompanyFilter.SelectedCompanyId.Value)}").</p>
     <table>
         <thead>
@@ -42,7 +52,10 @@ else
                     <td>@device.DeviceDescription</td>
                     <td>@CompanyName(device.CompanyID)</td>
                     <td>
-                        <button type="button" class="link-button" @onclick="() => ShowStatusAsync(device.DeviceID)">Status</button>
+                        @if (_deviceType != "DOOR_DEVICE")
+                        {
+                            <button type="button" class="link-button" @onclick="() => ShowStatusAsync(device.DeviceID)">Status</button>
+                        }
                         @if (_deviceType == "READER_DEVICE")
                         {
                             <text> | </text>

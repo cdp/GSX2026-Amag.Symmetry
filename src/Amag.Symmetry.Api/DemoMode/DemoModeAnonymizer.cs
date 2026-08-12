@@ -48,6 +48,15 @@ public sealed class DemoModeAnonymizer : IDemoModeAnonymizer
     private readonly ConcurrentDictionary<string, string> _locations = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _personalData = new(StringComparer.Ordinal);
 
+    // Fake -> real, for the three field types AMAG's cardholder search can actually be queried by
+    // (see DemoSearchFieldType) - lets a follow-up search use a fake value this process handed out
+    // in an earlier response (e.g. "look up card number 384021" where 384021 is itself a fake
+    // number from a prior activity query) and transparently resolve to the real record. Populated
+    // in lockstep with the forward maps above, never written to independently.
+    private readonly ConcurrentDictionary<string, string> _lastNamesReverse = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, string> _cardNumbersReverse = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, string> _employeeRefsReverse = new(StringComparer.Ordinal);
+
     // Fake card numbers/identifiers are freely generated (not drawn from a small fixed pool), so
     // unlike names/companies they need explicit collision protection on the fake side - two
     // different real card numbers coincidentally landing on the same fake number would look like
@@ -57,6 +66,19 @@ public sealed class DemoModeAnonymizer : IDemoModeAnonymizer
     private int _nextPersonalDataId;
 
     public void Scrub(JsonNode? root) => ScrubNode(root);
+
+    public string UnscrubSearchValue(DemoSearchFieldType fieldType, string value)
+    {
+        var reverse = fieldType switch
+        {
+            DemoSearchFieldType.LastName => _lastNamesReverse,
+            DemoSearchFieldType.CardNumber => _cardNumbersReverse,
+            DemoSearchFieldType.EmployeeReference => _employeeRefsReverse,
+            _ => throw new ArgumentOutOfRangeException(nameof(fieldType), fieldType, null),
+        };
+
+        return reverse.TryGetValue(value, out var real) ? real : value;
+    }
 
     private void ScrubNode(JsonNode? node)
     {
@@ -101,7 +123,12 @@ public sealed class DemoModeAnonymizer : IDemoModeAnonymizer
             case "lastname":
                 if (TryGetNonEmptyString(jv, out var lastName))
                 {
-                    obj[key] = _lastNames.GetOrAdd(lastName, _ => GenerateLastName());
+                    obj[key] = _lastNames.GetOrAdd(lastName, _ =>
+                    {
+                        var fake = GenerateLastName();
+                        _lastNamesReverse[fake] = lastName;
+                        return fake;
+                    });
                 }
 
                 return;
@@ -123,7 +150,12 @@ public sealed class DemoModeAnonymizer : IDemoModeAnonymizer
             case "employeenumber":
                 if (TryGetNonEmptyString(jv, out var employeeRef))
                 {
-                    obj[key] = _employeeRefs.GetOrAdd(employeeRef, _ => $"EMP-{Random.Shared.Next(1000, 9999)}");
+                    obj[key] = _employeeRefs.GetOrAdd(employeeRef, _ =>
+                    {
+                        var fake = $"EMP-{Random.Shared.Next(1000, 9999)}";
+                        _employeeRefsReverse[fake] = employeeRef;
+                        return fake;
+                    });
                 }
 
                 return;
@@ -206,6 +238,7 @@ public sealed class DemoModeAnonymizer : IDemoModeAnonymizer
                 }
                 while (!_usedCardNumbers.Add(candidate));
 
+                _cardNumbersReverse[candidate] = realDigits;
                 return candidate;
             }
         });
