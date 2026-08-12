@@ -470,6 +470,17 @@ else if (_searched)
 
     protected override async Task OnInitializedAsync()
     {
+        // Capture query-string-supplied search params before any await, not after - confirmed
+        // live 2026-08-12 that checking QueryAutoSearch/QuerySearchText/QuerySearchMethod only
+        // after the awaited GetSystemInfoAsync() call below made the Activity page's "Card"
+        // column link (searchMethod=...&searchText=...&autoSearch=true) silently do nothing:
+        // the search never ran and the dropdown stayed on its default. ActivityLog.razor's own
+        // cardHolderId/autoSearch link works correctly because it checks its query parameter as
+        // the very first statement, with no preceding await - matched that pattern here.
+        var autoSearch = QueryAutoSearch == true && !string.IsNullOrEmpty(QuerySearchText);
+        var querySearchMethod = QuerySearchMethod;
+        var querySearchText = QuerySearchText;
+
         try
         {
             var systemInfo = await Api.GetSystemInfoAsync();
@@ -484,10 +495,10 @@ else if (_searched)
 
         CompanyFilter.Changed += OnCompanyFilterChanged;
 
-        if (QueryAutoSearch == true && !string.IsNullOrEmpty(QuerySearchText))
+        if (autoSearch)
         {
-            _searchMethod = QuerySearchMethod ?? "SEARCH_BY_LF_CARDNUMBER";
-            _searchText = QuerySearchText;
+            _searchMethod = querySearchMethod ?? "SEARCH_BY_LF_CARDNUMBER";
+            _searchText = querySearchText!;
             await SearchAsync();
 
             // A card-number search normally matches exactly one person - auto-expand their detail
