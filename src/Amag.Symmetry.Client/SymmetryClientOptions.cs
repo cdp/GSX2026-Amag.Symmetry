@@ -5,8 +5,9 @@ public sealed class SymmetryClientOptions
     public const string SectionName = "Amag:Symmetry";
 
     /// <summary>
-    /// Overrides the smsXMLWebService endpoint baked into the generated client.
-    /// Leave null to use the default endpoint from the WSDL used to generate the client.
+    /// The smsXMLWebService endpoint to connect to. Required - <see cref="Internal.SymmetryClientFactory"/>
+    /// throws if this is unset rather than silently falling back to the generated client's own
+    /// built-in default endpoint (whatever real server was live when it was generated from the WSDL).
     /// </summary>
     public string? EndpointUrl { get; set; }
 

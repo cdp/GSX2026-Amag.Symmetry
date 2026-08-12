@@ -5,10 +5,11 @@ using System.ServiceModel;
 
 var username = Environment.GetEnvironmentVariable("AMAG_USERNAME");
 var password = Environment.GetEnvironmentVariable("AMAG_PASSWORD");
+var endpointUrl = Environment.GetEnvironmentVariable("AMAG_ENDPOINT_URL");
 
-if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
+if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password) || string.IsNullOrEmpty(endpointUrl))
 {
-    Console.Error.WriteLine("Set AMAG_USERNAME and AMAG_PASSWORD environment variables before running the spike.");
+    Console.Error.WriteLine("Set AMAG_USERNAME, AMAG_PASSWORD, and AMAG_ENDPOINT_URL environment variables before running the spike.");
     return 1;
 }
 
@@ -17,6 +18,7 @@ services.AddAmagSymmetryClient(options =>
 {
     options.Username = username;
     options.Password = password;
+    options.EndpointUrl = endpointUrl;
 });
 await using var provider = services.BuildServiceProvider();
 
